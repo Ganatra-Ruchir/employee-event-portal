@@ -1,6 +1,6 @@
 # Employee Volunteer System
 
-Next.js event management for Elixir Foundation and its partner organizations, with distinct interfaces for **Platform Admin**, **Organization Admin**, and **Employee**.
+Elixir Foundation and its partners use this Next.js app to manage events. It has separate views for **Platform Admin**, **Organization Admin**, and **Employee**.
 
 ## Environments
 
