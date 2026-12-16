@@ -33,10 +33,10 @@ export async function POST(req:NextRequest){
  }
 }
 export async function DELETE(req:NextRequest){
- const origin=req.headers.get("origin");
- if(origin&&new URL(origin).host!==req.headers.get("host"))return fail("Invalid request origin",403);
+ if(!sameOrigin(req))return fail("Invalid request origin",403);
  const user=await currentUser(req);
  if(!user)return fail("Sign in required",401);
+ if(user.mustChangePassword)return fail("Change your temporary password first",403);
  const db=sqlPool();
  const current=await db.query("SELECT avatar_storage_key FROM users WHERE id=$1",[user.id]);
  await db.query("UPDATE users SET avatar_storage_key=NULL WHERE id=$1",[user.id]);

@@ -6,13 +6,13 @@ import type {PortalEvent,Speaker} from "@/lib/portal-model";
 const BUCKET="event-media";
 /** Images are served through /api/portal/media, which checks the viewer's session and organization.
  * Presigned storage links failed to load in browsers, so the browser never talks to object storage directly. */
-const EVENT_KEY=/^organizations\/([A-Za-z0-9%._-]+)\/events\/[A-Za-z0-9%._-]+\/(banner|speakers)\/[a-f0-9-]+\.(jpg|png|webp)$/;
+const EVENT_KEY=/^organizations\/([A-Za-z0-9%._-]+)\/events\/([A-Za-z0-9%._-]+)\/(banner|speakers)\/[a-f0-9-]+\.(jpg|png|webp)$/;
 const PROFILE_KEY=/^profiles\/([A-Za-z0-9_-]+)\/[a-f0-9-]+\.png$/;
 function mediaUrl(key:string){return "/api/portal/media?key="+encodeURIComponent(key);}
 /** Returns who may view a stored object: an organization's members, or a profile's owner and colleagues. */
-export function mediaOwner(key:string):{kind:"organization";organizationId:string}|{kind:"profile";userId:string}|null{
+export function mediaOwner(key:string):{kind:"organization";organizationId:string;eventId:string}|{kind:"profile";userId:string}|null{
  const event=EVENT_KEY.exec(key);
- if(event)return {kind:"organization",organizationId:decodeURIComponent(event[1])};
+ if(event)return {kind:"organization",organizationId:decodeURIComponent(event[1]),eventId:decodeURIComponent(event[2])};
  const profile=PROFILE_KEY.exec(key);
  if(profile)return {kind:"profile",userId:profile[1]};
  return null;

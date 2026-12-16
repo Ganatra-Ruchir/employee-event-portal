@@ -37,7 +37,7 @@ export default function SignupPage(){
     <button disabled={busy} type="submit">{busy?"Submitting…":"Submit account request"}<ArrowRight size={17}/></button>
    </form>:<div className="join-done">
     <CheckCircle2 size={38}/><strong>Pending approval</strong>
-    <p>Save this request reference and share it privately with the platform administrator through a known contact. It is shown only once. Never share your password.</p>
+    <p>Save this request reference and share it privately with the platform administrator through a known contact. It expires after 48 hours and is shown only once. Never share your password.</p>
     <code style={{fontSize:18,letterSpacing:1,wordBreak:"break-all"}}>{reference}</code>
     <button type="button" onClick={()=>void navigator.clipboard.writeText(reference).then(()=>setMessage("Reference copied."),()=>setMessage("Select and copy the reference manually."))}>Copy request reference</button>
     {message&&<div role="status">{message}</div>}

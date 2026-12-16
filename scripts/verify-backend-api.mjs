@@ -50,8 +50,9 @@ try{
   const pending=(await db.query("SELECT id,verified,role FROM users WHERE email=$1",[invitedEmail])).rows[0];
   assert.equal(pending.verified,false);assert.equal(pending.role,"employee");
   assert.equal((await write("/api/portal",{action:"login",args:{email:invitedEmail,password:"Test-only-password123"}})).status,403);
-  const args={userId:pending.id,reference:requested.body.requestReference};
+  const args={userId:pending.id,reference:requested.body.requestReference,identityConfirmed:true};
   assert.equal((await write("/api/portal",{action:"approveUser",args},tokenManager)).status,403);
+   assert.equal((await write("/api/portal",{action:"approveUser",args:{...args,identityConfirmed:false}},tokenRoot)).status,403);
   assert.equal((await write("/api/portal",{action:"approveUser",args:{...args,reference:"000000000000000000"}},tokenRoot)).status,403);
   assert.equal((await write("/api/portal",{action:"approveUser",args},tokenRoot)).status,200);
   const approvedManager=(await db.query("SELECT u.verified,u.role,m.country_code FROM users u JOIN v3_memberships m ON m.user_id=u.id WHERE u.id=$1",[pending.id])).rows[0];
@@ -63,7 +64,24 @@ try{
   assert.equal((await write("/api/portal",{action:"rejectUser",args:{userId:requestId}},tokenManager)).status,403);
   assert.equal((await write("/api/portal",{action:"rejectUser",args:{userId:requestId}},tokenRoot)).status,200);
   assert.equal((await db.query("SELECT count(*)::int AS n FROM users WHERE id=$1",[requestId])).rows[0].n,0);
-  console.log("PASS manual root approval, no OTP, pending login denial, reference check, manager role and rejection");
+  const scopeEmail="scoped-signup@ci-company.example";
+  const firstRequest=await write("/api/portal/register",{email:scopeEmail,name:"Scoped Signup",password:"Test-only-password123"});
+  assert.equal(firstRequest.status,201);
+  const scopedId=(await db.query("SELECT id FROM users WHERE email=$1",[scopeEmail])).rows[0].id;
+  const scopedArgs={userId:scopedId,reference:firstRequest.body.requestReference,identityConfirmed:true};
+  assert.equal((await write("/api/portal",{action:"approveUser",args:scopedArgs},tokenRoot)).status,400);
+  assert.equal((await write("/api/portal",{action:"approveUser",args:{...scopedArgs,countryCode:"IN",stateId:"invalid"}},tokenRoot)).status,403);
+  await db.query("UPDATE users SET approval_expires_at=now()-interval '1 second' WHERE id=$1",[scopedId]);
+  assert.equal((await write("/api/portal",{action:"approveUser",args:{...scopedArgs,countryCode:"IN",stateId:state}},tokenRoot)).status,403);
+  const renewed=await write("/api/portal/register",{email:scopeEmail,name:"Scoped Signup",password:"New-test-password123"});
+  assert.equal(renewed.status,201);assert.notEqual(renewed.body.requestReference,firstRequest.body.requestReference);
+  assert.equal((await write("/api/portal",{action:"approveUser",args:{...scopedArgs,countryCode:"IN",stateId:state}},tokenRoot)).status,403);
+  assert.equal((await write("/api/portal",{action:"approveUser",args:{...scopedArgs,reference:renewed.body.requestReference,countryCode:"IN",stateId:state,branchId:branch}},tokenRoot)).status,200);
+  assert.equal((await db.query("SELECT branch_id FROM v3_memberships WHERE user_id=$1",[scopedId])).rows[0].branch_id,branch);
+  for(let i=0;i<10;i++)assert.equal((await write("/api/portal",{action:"login",args:{email:"not-a-real-account@ci-company.example",password:"wrong-password"}})).status,401);
+  assert.equal((await write("/api/portal",{action:"login",args:{email:"not-a-real-account@ci-company.example",password:"wrong-password"}})).status,429);
+  assert.equal((await write("/api/portal",{action:"login",args:{email:scopeEmail,password:"New-test-password123"}})).status,200);
+  console.log("PASS manual approval, identity confirmation, request expiry, hierarchy assignment and source-scoped login rate limiting");
   // Multi-country permission matrix within one company: IN managers must not read or modify GB staff/events.
  const gbState=uuid(),gbManager=uuid(),gbEmployee=uuid(),gbToken=uuid();
  await db.query("INSERT INTO v3_countries(organization_id,code,name) VALUES($1,'GB','United Kingdom')",[org]);

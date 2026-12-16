@@ -1,5 +1,6 @@
 import {validWorkEmail,normalizeWorkEmail} from "@/lib/location-validation";
 import {makeRecurringDrafts} from "@/lib/recurring-events";
+import {requestSource,takeRequestBudget,clearRequestBudget} from "@/lib/db/request-limit";
 import {sameOrigin} from "@/lib/http";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
@@ -82,13 +83,16 @@ export async function POST(req:NextRequest){
   if(action==="login"){
    const email=text(args.email,255).toLowerCase(),password=typeof args.password==="string"?args.password:"";
    if(!email||!password||password.length>256)return error("Invalid email or password",401);
+   const source=requestSource(req),pair="login-account:"+source+":"+email;
+   if(!await takeRequestBudget("login-source:"+source,90,600)||!await takeRequestBudget(pair,10,600))return error("Too many sign-in attempts. Try again in 10 minutes.",429);
    const found=await pool.query("SELECT u.*,o.status AS org_status FROM users u LEFT JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1"+(process.env.PORTAL_V3_ENABLED==="true"?" OR (lower(u.id)=$1 AND u.id LIKE 'EMP-%')":""),[email]);
    const u=found.rows[0];
-   if(u&&u.status==="active"&&!u.verified&&(!u.locked_until||new Date(u.locked_until)<=new Date())&&await passwordValid(password,u.password_hash))return error("Your account is awaiting platform administrator approval",403);
-    if(!u||u.status!=="active"||(u.organization_id&&u.org_status!=="active")||!u.verified||(u.must_change_password&&u.v3_temporary_password_expires_at&&new Date(u.v3_temporary_password_expires_at)<=new Date())||(u.locked_until&&new Date(u.locked_until)>new Date())||!await passwordValid(password,u.password_hash)){
-    if(u)await pool.query("UPDATE users SET failed_attempts=failed_attempts+1,locked_until=CASE WHEN failed_attempts>=7 THEN now()+interval '15 minutes' ELSE locked_until END WHERE id=$1",[u.id]);
+   if(u&&u.status==="active"&&!u.verified&&await passwordValid(password,u.password_hash))return error(u.approval_expires_at&&new Date(u.approval_expires_at)<=new Date()?"Your request expired. Submit a new account request.":"Your account is awaiting platform administrator approval",403);
+    if(!u||u.status!=="active"||(u.organization_id&&u.org_status!=="active")||!u.verified||(u.must_change_password&&u.v3_temporary_password_expires_at&&new Date(u.v3_temporary_password_expires_at)<=new Date())||!await passwordValid(password,u.password_hash)){
+    // Source-scoped request budgets replace attacker-triggered global account lockouts.
     return error("Invalid credentials, unverified account or account temporarily locked",401);
    }
+   await clearRequestBudget(pair);
    const token=makeToken();
    await pool.query("WITH reset AS (UPDATE users SET failed_attempts=0,locked_until=null WHERE id=$2) INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '7 days')",[hashToken(token),u.id]);
    // The portal data comes back with the login response, so the browser doesn't need a second request.
@@ -350,13 +354,13 @@ export async function POST(req:NextRequest){
     const client=await pool.connect();
     try{
      await client.query("BEGIN");
-     const target=(await client.query("SELECT id,email,role,organization_id,verified,status,approval_reference_hash,requested_invitation_id FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
+     const target=(await client.query("SELECT id,email,role,organization_id,verified,status,approval_reference_hash,requested_invitation_id,approval_expires_at<=now() AS expired FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
      if(!target||target.role!=="employee"||target.verified||!target.organization_id){await client.query("ROLLBACK");return error("No pending account request found",409);}
      if(action==="rejectUser"){
       await client.query("DELETE FROM users WHERE id=$1 AND verified=false",[id]);
       await logAudit(client,user,"user.request_rejected",id,target.organization_id);
      }else{
-      if(target.status!=="active"||!target.approval_reference_hash||!/^[0-9A-F]{18}$/.test(reference)||hashToken(reference)!==target.approval_reference_hash){await client.query("ROLLBACK");return error("Confirm the requester’s identity and enter their matching request reference. Old requests must be rejected and resubmitted.",403);}
+      if(target.status!=="active"||target.expired||!target.approval_reference_hash||args.identityConfirmed!==true||!/^[0-9A-F]{18}$/.test(reference)||hashToken(reference)!==target.approval_reference_hash){await client.query("ROLLBACK");return error("Confirm the requester’s identity and enter their matching request reference. Old requests must be rejected and resubmitted.",403);}
       const org=(await client.query("SELECT o.id FROM organizations o JOIN organization_domains d ON d.organization_id=o.id WHERE o.id=$1 AND o.status='active' AND d.domain=$2 FOR SHARE OF o,d",[target.organization_id,target.email.split("@")[1]])).rows[0];
       if(!org){await client.query("ROLLBACK");return error("The company or work email domain is no longer active",409);}
       if(target.requested_invitation_id){
@@ -369,8 +373,14 @@ export async function POST(req:NextRequest){
        }
        await client.query("UPDATE users SET role='company_admin',full_name=$2,department='Management' WHERE id=$1",[id,invite.manager_name]);
        await client.query("UPDATE invitations SET accepted=true WHERE id=$1",[invite.id]);
+      }else if(process.env.PORTAL_V3_ENABLED==="true"){
+       const country=text(args.countryCode,2).toUpperCase(),state=text(args.stateId,120),branch=text(args.branchId,120)||null;
+       if(!country||!state){await client.query("ROLLBACK");return error("Assign a country and state before approving an employee.",400);}
+       const location=await client.query("SELECT 1 FROM v3_states WHERE id=$1 AND organization_id=$2 AND country_code=$3 AND ($4::text IS NULL OR EXISTS(SELECT 1 FROM v3_branches b WHERE b.id=$4 AND b.state_id=$1 AND b.organization_id=$2 AND b.country_code=$3)) FOR SHARE",[state,target.organization_id,country,branch]);
+       if(!location.rowCount){await client.query("ROLLBACK");return error("Choose a valid state and branch in this employee’s company.",403);}
+       await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,state_id,branch_id,level) VALUES($1,$2,$3,$4,$5,'employee')",[id,target.organization_id,country,state,branch]);
       }
-      await client.query("UPDATE users SET verified=true,approval_reference_hash=NULL,requested_invitation_id=NULL,failed_attempts=0,locked_until=NULL WHERE id=$1",[id]);
+      await client.query("UPDATE users SET verified=true,approval_reference_hash=NULL,requested_invitation_id=NULL,approval_expires_at=NULL,failed_attempts=0,locked_until=NULL WHERE id=$1",[id]);
       await logAudit(client,user,"user.request_approved",id,target.organization_id);
      }
      await client.query("COMMIT");
