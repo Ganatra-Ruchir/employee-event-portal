@@ -1,0 +1,9 @@
+.evs-certificate-page{min-height:100vh;background:#f3f6f2;padding:24px;color:#203b31;font-family:system-ui,sans-serif}
+.evs-certificate-actions{max-width:900px;margin:0 auto 16px;display:flex;justify-content:space-between;gap:16px;align-items:center}
+.evs-certificate-actions a{color:#265c45}.evs-certificate-actions button{border:0;border-radius:8px;background:#265c45;color:white;padding:12px 18px;font:inherit;cursor:pointer}
+.evs-certificate{box-sizing:border-box;max-width:900px;margin:auto;padding:64px 32px;background:#fff;border:8px double #265c45;text-align:center;overflow-wrap:anywhere}
+.evs-cert-brand{font-size:13px;font-weight:700;letter-spacing:2px}.evs-cert-kicker{font-size:12px;letter-spacing:3px;color:#436b55;margin-top:36px}
+.evs-certificate h1{font-size:clamp(28px,5vw,48px);line-height:1.1;margin:16px 0 32px}.evs-certificate h2{font-size:clamp(24px,4vw,36px);margin:12px 0}.evs-certificate h3{font-size:22px;margin:12px 0}.evs-certificate p{line-height:1.6}
+.evs-cert-hours{display:flex;flex-direction:column;margin:28px 0}.evs-cert-hours strong{font-size:36px}.evs-certificate footer{font-size:12px;color:#52665b;line-height:1.6}
+@media(max-width:480px){.evs-certificate-page{padding:12px}.evs-certificate{padding:32px 16px}}
+@media print{@page{size:A4 landscape;margin:12mm}.evs-certificate-page{min-height:0;background:white;padding:0}.evs-certificate-actions{display:none}.evs-certificate{width:100%;max-width:none;padding:25px;border-width:5px;break-inside:avoid}.evs-cert-kicker{margin-top:12px}.evs-certificate h1{margin:12px 0 16px}.evs-cert-hours{margin:12px 0}}
