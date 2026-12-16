@@ -217,6 +217,22 @@ try{
  assert.equal((await write("/api/v3",{...locationBase,action:"stateAdminStatus",state_id:newState,user_id:createdAdmin.body.employeeId,status:"active"},tokenManager)).status,200);
  assert.equal((await write("/api/v3",{...locationBase,action:"stateAdminReset",state_id:newState,user_id:createdAdmin.body.employeeId},tokenManager)).status,200);
  console.log("PASS hierarchy create-then-provision, normalized duplicates, scoped rename, state admin edit/suspend/reset and email validation");
+ 
+ assert.equal((await write("/api/portal",{action:"privacy",args:{visible:"false"}},employeeToken)).status,400);
+ assert.equal((await write("/api/portal",{action:"profile",args:{fullName:"X".repeat(101),department:"CI"}},employeeToken)).status,400);
+ assert.equal((await write("/api/portal",{action:"removeParticipant",args:{eventId:event,userId:employee}},tokenManager)).status,409,"Past roster is locked against participant removal");
+ assert.equal((await write("/api/portal",{action:"saveEvent",args:{event:{...gujaratEvent,status:"draft"}}},tokenManager)).status,409,"Published event cannot be demoted to draft");
+ const foreignWide={...gbEvent,id:uuid(),stateId:undefined,title:"GB Country-wide CI"};
+ assert.equal((await write("/api/portal",{action:"saveEvent",args:{event:foreignWide}},gbToken)).status,200);
+ assert.equal((await write("/api/portal",{action:"register",args:{eventId:foreignWide.id}},employeeToken)).status,403,"Employee cannot RSVP to a foreign country-wide event");
+ const privateEvent={...gujaratEvent,id:uuid(),title:"Private online meeting",format:"online",location:"",onlineLink:"https://meet.example.com/private"};
+ assert.equal((await write("/api/portal",{action:"saveEvent",args:{event:privateEvent}},tokenManager)).status,200);
+ const privateSnapshot=await api("/api/portal",{headers:{Cookie:"elixir_session="+employeeToken}});
+ assert.equal(privateSnapshot.body.data.events.find(e=>e.id===privateEvent.id)?.onlineLink,"","Unregistered employee must not receive meeting URL");
+ await write("/api/portal",{action:"register",args:{eventId:privateEvent.id}},employeeToken);
+ const joinedSnapshot=await api("/api/portal",{headers:{Cookie:"elixir_session="+employeeToken}});
+ assert.equal(joinedSnapshot.body.data.events.find(e=>e.id===privateEvent.id)?.onlineLink,privateEvent.onlineLink);
+ console.log("PASS role audit: malformed preferences, profile bounds, historical roster lock, publish lifecycle, country RSVP and meeting privacy");
  console.log("PASS verified participation certificate eligibility and ownership");
  await db.query("UPDATE events SET payload=jsonb_set(payload,'{countryCode}',to_jsonb('IN'::text)) WHERE id=$1",[event]);
  const customDoc=await PDFDocument.create();customDoc.addPage([842,595]).drawText("Certificate of participation",{x:100,y:500});

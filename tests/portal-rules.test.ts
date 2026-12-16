@@ -103,3 +103,6 @@ test("banner alt text and short summary are optional for event creation",()=>{
   const e={...event(data,"event-1"),summary:"",bannerAlt:"",bannerDataUrl:"data:image/webp;base64,abc"};
   assert.equal(validateEvent(e,data),null);
 });
+
+test("event validation rejects malformed dates, formats, capacity, SDGs and meeting links",()=>{const data=makeData(),e=event(data,"event-2");for(const patch of [{startsAt:"invalid"},{endsAt:"invalid"},{deadline:"invalid"},{capacity:100001},{format:"invalid"},{category:"invalid"},{primarySdg:18},{waitlistEnabled:"false"},{format:"online",onlineLink:"https://user:password@example.com"},{format:"online",onlineLink:"https://example.com invalid"}])assert.ok(validateEvent({...e,...patch} as typeof e,data),JSON.stringify(patch));});
+test("suspended waitlisted users are not promoted",()=>{const data=makeData(),e=event(data,"event-2");e.capacity=1;e.waitlistEnabled=true;const first=registerLocally(user(data,"employee"),e,data,fixedNow),second=registerLocally(user(first.data,"employee2"),e,first.data,fixedNow);user(second.data,"employee2").status="suspended";const next=cancelLocally(user(second.data,"employee"),e,second.data,fixedNow);assert.equal(activeRegistrations(e.id,next.data).length,0);});

@@ -596,7 +596,7 @@ function PortalApplication(){
     setEditingCompany(null);goto("companies");flash("Company saved.");
   }
   function changeCompanyStatus(c:Company){
-    if(remote){if(!window.confirm("Change status for "+c.name+"?"))return;void remoteAction("companyStatus",{companyId:c.id},"Organization status updated.");return;}
+    if(remote){void (async()=>{const status=c.status==="active"?"suspended":"active";if((await confirmAction({title:(status==="suspended"?"Suspend ":"Reactivate ")+c.name+"?",message:status==="suspended"?"All organization members will be signed out.":"Organization members can sign in again.",confirmLabel:status==="suspended"?"Suspend":"Reactivate",danger:status==="suspended"})).confirmed)void remoteAction("companyStatus",{companyId:c.id,status},"Organization status updated.");})();return;}
     if(current?.role!=="platform_admin")return;
     const status=c.status==="active"?"suspended":"active";
     if(!window.confirm((status==="suspended"?"Suspend":"Reactivate")+" "+c.name+"?"))return;
@@ -621,7 +621,7 @@ function PortalApplication(){
     void remoteAction("approveUser",{userId:person.id},"Account approved.");
   }
   function changeUserStatus(person:Person){
-    if(remote){if(!window.confirm("Change account status for "+person.fullName+"?"))return;void remoteAction("userStatus",{userId:person.id},"Account status updated.");return;}
+    if(remote){void (async()=>{const status=person.status==="active"?"suspended":"active";if((await confirmAction({title:(status==="suspended"?"Suspend ":"Reactivate ")+person.fullName+"?",message:status==="suspended"?"Existing sessions will be revoked.":"The account can sign in again.",confirmLabel:status==="suspended"?"Suspend":"Reactivate",danger:status==="suspended"})).confirmed)void remoteAction("userStatus",{userId:person.id,status},"Account status updated.");})();return;}
     if(current?.role!=="platform_admin"||person.role==="platform_admin")return;
     const status=person.status==="active"?"suspended":"active";
     if(!window.confirm((status==="suspended"?"Suspend":"Reactivate")+" "+person.email+"?"))return;
@@ -817,12 +817,12 @@ function PortalApplication(){
               <div className="ep-compact-registration-action">
                 {current.role==="platform_admin"?<div className="ep-hint">Monitoring only</div>:data.registrations.some(r=>r.eventId===selected.id&&r.userId===current.id&&(r.status==="going"||r.status==="waitlisted"))?
                   <><div className="ep-success">{waitlistPosition(selected.id,current.id,data)>0?"Waitlist #"+waitlistPosition(selected.id,current.id,data):"You're going"}</div><Action kind="secondary" onClick={()=>modifyRegistration(selected,true)} disabled={savingAction||!!canCancel(current,selected,data)}>Cancel RSVP</Action></>:
-                  ["closed","started","cancelled","draft"].includes(registrationState(selected,data,now))?
+                  ["closed","started","cancelled","draft","full"].includes(registrationState(selected,data,now))?
                   <div className="ep-registration-closed" role="status"><strong>{registrationLabel(selected,data,now)}</strong><span>{canRegister(current,selected,data)||"Registration is not open."}</span></div>:
                   <><Action disabled={savingAction||!!canRegister(current,selected,data)} onClick={()=>modifyRegistration(selected,false)}>{remainingPlaces(selected,data)===0?"Join waitlist":"Attend"}</Action>{canRegister(current,selected,data)&&<p className="ep-hint">{canRegister(current,selected,data)}</p>}</>}
               </div>
               {canManageEvent(selected)&&<div className="ep-compact-registration-manage">
-                <button type="button" className="ep-compact-edit" onClick={()=>{setEditingEvent(selected);goto("eventForm");}}>Edit event</button>
+                {selected.status!=="cancelled"&&<button type="button" className="ep-compact-edit" onClick={()=>{setEditingEvent(selected);goto("eventForm");}}>Edit event</button>}
                 {selected.status!=="cancelled"&&<button type="button" className="ep-compact-cancel" disabled={savingAction} onClick={()=>cancelEvent(selected)}>Cancel event</button>}
               </div>}
               {waitlistedRegistrations(selected.id,data).length>0&&<small className="ep-compact-waitlist">{waitlistedRegistrations(selected.id,data).length} waitlisted</small>}

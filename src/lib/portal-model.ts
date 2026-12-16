@@ -1,3 +1,4 @@
+import {validWorkEmail} from "./location-validation";
 export type Role = "platform_admin" | "company_admin" | "employee";
 export type CompanyStatus = "active" | "suspended";
 export type EventStatus = "draft" | "published" | "cancelled";
@@ -12,9 +13,11 @@ export type Speaker = {
  photoDataUrl?:string; photoAlt?:string; photoStorageKey?:string; photoAspectRatio?:number;
 };
 export function validateSpeakers(speakers:Speaker[]):string|null {
+ if(!Array.isArray(speakers))return "Invalid speaker list.";
  if(speakers.length>12)return "Use no more than 12 speakers for one event.";
  for(let i=0;i<speakers.length;i++){
   const s=speakers[i],n="Speaker "+(i+1)+": ";
+  if(!s||typeof s!=="object"||[s.name,s.jobTitle,s.company,s.talkTitle,s.bio].some(v=>typeof v!=="string"))return n+"invalid speaker details.";
   if(s.name.trim().length<2)return n+"enter the speaker name.";
   if(!s.jobTitle.trim())return n+"enter a job title.";
   if(!s.company.trim())return n+"enter a company.";
@@ -27,7 +30,7 @@ export function validateSpeakers(speakers:Speaker[]):string|null {
  return null;
 }
 function isValidHttpsUrl(value:string){
- try{const u=new URL(value);return u.protocol==="https:"&&Boolean(u.hostname.includes("."));}catch{return false;}
+ try{const u=new URL(value);return u.protocol==="https:"&&Boolean(u.hostname.includes("."))&&!u.username&&!u.password;}catch{return false;}
 }
 export type PortalEvent = {
   id:string; companyId:string; stateId?:string; countryCode?:string; title:string; summary:string; description:string; category:string; format:EventFormat;
@@ -56,7 +59,7 @@ export const organizationByEmail=(email:string,companies:Company[])=>{
 };
 export function signupCompany(email:string,data:PortalData){
   const normalized=email.trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))return {error:"Enter a valid work email address.",company:null};
+  if(!validWorkEmail(normalized))return {error:"Enter a valid work email address.",company:null};
   const invitation=data.invitations.find(i=>i.email===normalized&&!i.accepted);
   const company=invitation?data.companies.find(c=>c.id===invitation.companyId&&c.status==="active")||null:organizationByEmail(normalized,data.companies);
   if(isPersonalDomain(normalized.split("@")[1])||!company)return {error:"Use your work email. If your company isn't listed, ask your manager.",company:null};
@@ -106,17 +109,21 @@ export function canCancel(user:Person,event:PortalEvent,data:PortalData,now=new 
   return null;
 }
 export function validateEvent(event:PortalEvent,data:PortalData):string|null{
-  if(event.title.trim().length<3)return "Enter an event title of at least 3 characters.";
+  if(!event||typeof event!=="object"||[event.title,event.summary,event.description,event.location,event.onlineLink,event.contactEmail,event.startsAt,event.endsAt,event.deadline].some(v=>typeof v!=="string"))return "Event details are incomplete or invalid.";
+  if(!["in_person","online","hybrid"].includes(event.format)||!CATEGORIES.includes(event.category))return "Choose a valid event category and format.";
+  if(event.primarySdg!==undefined&&(!Number.isInteger(event.primarySdg)||event.primarySdg<0||event.primarySdg>17))return "Choose a valid Sustainable Development Goal.";
+  if(event.waitlistEnabled!==undefined&&typeof event.waitlistEnabled!=="boolean")return "Invalid waitlist setting.";
+  if(event.title.trim().length<3||event.title.trim().length>160)return "Enter an event title of at least 3 characters.";
   const speakerIssue=validateSpeakers(event.speakers||[]);if(speakerIssue)return speakerIssue;
   if(!event.description.trim())return "Enter an event description.";
   if(!event.location.trim()&&event.format!=="online")return "Enter an event location.";
-  if(event.format!=="in_person"&&!/^https:\/\/\S+\.\S+/.test(event.onlineLink))return "Enter a valid HTTPS meeting link.";
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(event.contactEmail.trim()))return "Enter a valid organiser email.";
-  if(!event.startsAt||!event.endsAt||new Date(event.endsAt)<=new Date(event.startsAt))return "End time must be after start time.";
-  if(!Number.isInteger(event.capacity)||event.capacity<1)return "Capacity must be at least 1.";
+  if(event.format!=="in_person"&&!isValidHttpsUrl(event.onlineLink))return "Enter a valid HTTPS meeting link.";
+  if(!validWorkEmail(event.contactEmail))return "Enter a valid organiser email.";
+  if(!Number.isFinite(Date.parse(event.startsAt))||!Number.isFinite(Date.parse(event.endsAt))||new Date(event.endsAt)<=new Date(event.startsAt))return "End time must be after start time.";
+  if(!Number.isInteger(event.capacity)||event.capacity<1||event.capacity>100000)return "Capacity must be at least 1.";
   const booked=activeRegistrations(event.id,data).length;
   if(event.capacity<booked)return "Capacity cannot be below "+booked+" existing registrations.";
-  if(event.deadline&&new Date(event.deadline)>new Date(event.startsAt))return "Registration deadline must be before the event starts.";
+  if(event.deadline&&(!Number.isFinite(Date.parse(event.deadline))||new Date(event.deadline)>new Date(event.startsAt)))return "Registration deadline must be before the event starts.";
   return null;
 }
 /** Browser-only mirror of the Postgres queue rules. Not safe for cross-device concurrency. */
@@ -136,7 +143,7 @@ export function registerLocally(user:Person,event:PortalEvent,data:PortalData,no
 }
 export function promoteWaitlistLocally(event:PortalEvent,data:PortalData,now=new Date()){
   if(event.status!=="published"||new Date(event.startsAt)<=now)return data;
-  const queue=waitlistedRegistrations(event.id,data);
+  const queue=waitlistedRegistrations(event.id,data).filter(r=>data.users.some(u=>u.id===r.userId&&u.verified&&u.status==="active"&&!u.mustChangePassword));
   const available=remainingPlaces(event,data);
   if(available===0||queue.length===0)return data;
   const chosen=new Set(queue.slice(0,available).map(r=>r.id));
