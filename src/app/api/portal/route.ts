@@ -1,3 +1,4 @@
+import {validWorkEmail,normalizeWorkEmail} from "@/lib/location-validation";
 import {makeRecurringDrafts} from "@/lib/recurring-events";
 import {sameOrigin} from "@/lib/http";
 import {sendOnboardingEmail} from "@/lib/auth/onboarding-email";
@@ -75,12 +76,13 @@ export async function POST(req:NextRequest){
  if(Number(req.headers.get("content-length")||0)>4_000_000)return error("Request too large",413);
  let body:{action?:string;args?:Args};
  try{body=await req.json();}catch{return error("Invalid JSON");}
+ if(!body||typeof body!=="object"||Array.isArray(body)||body.args!==undefined&&(!body.args||typeof body.args!=="object"||Array.isArray(body.args)))return error("Invalid request body");
  const action=body.action,args=body.args||{},pool=sqlPool();
  if(!action||typeof action!=="string")return error("Missing action");
  try{
   if(action==="login"){
    const email=text(args.email,255).toLowerCase(),password=typeof args.password==="string"?args.password:"";
-   if(!email||password.length>256)return error("Invalid email or password",401);
+   if(!email||!password||password.length>256)return error("Invalid email or password",401);
    const found=await pool.query("SELECT u.*,o.status AS org_status FROM users u LEFT JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1"+(process.env.PORTAL_V3_ENABLED==="true"?" OR (lower(u.id)=$1 AND u.id LIKE 'EMP-%')":""),[email]);
    const u=found.rows[0];
    if(!u||u.status!=="active"||(u.organization_id&&u.org_status!=="active")||!u.verified||(u.must_change_password&&u.v3_temporary_password_expires_at&&new Date(u.v3_temporary_password_expires_at)<=new Date())||(u.locked_until&&new Date(u.locked_until)>new Date())||!await passwordValid(password,u.password_hash)){
@@ -96,7 +98,7 @@ export async function POST(req:NextRequest){
   }
   if(action==="signup")return error("Use email OTP signup to verify your company email address",409);
   const user=await getSession(req.cookies.get(COOKIE)?.value);
-  if(!user)return error("Sign in required",401);
+  if(!user||!user.verified)return error("Sign in required",401);
   if(action==="logout"){
    const token=req.cookies.get(COOKIE)?.value;
    if(token)await pool.query("DELETE FROM sessions WHERE token_hash=$1",[hashToken(token)]);
@@ -105,12 +107,14 @@ export async function POST(req:NextRequest){
   if(user.mustChangePassword&&action!=="profile")return error("Change your temporary password before using the portal",403);
   if(action==="refresh")return getSnapshot(user);
   if(action==="profile"){
+   if(typeof args.fullName!=="string"||args.fullName.trim().length>100||typeof args.department!=="string"||args.department.trim().length>100||typeof args.jobTitle==="string"&&args.jobTitle.trim().length>100||typeof args.phone==="string"&&args.phone.trim().length>25)return error("Profile fields exceed allowed length or are invalid");
    const name=text(args.fullName,100),department=text(args.department,100),jobTitle=args.jobTitle===undefined?(user.jobTitle||""):text(args.jobTitle,100),phone=args.phone===undefined?(user.phone||""):text(args.phone,25);
    if(phone&&!/^[+0-9()\s-]{7,25}$/.test(phone))return error("Enter a valid contact number");
    if(name.length<2)return error("Name too short");
    const change=typeof args.password==="string"&&args.password.length>0;
    if(user.mustChangePassword&&!change)return error("Set a new password to activate your account",400);
-   if(change&&(args.password as string).length<12)return error("New password must contain at least 12 characters");
+   if(change&&((args.password as string).length<12||(args.password as string).length>128))return error("New password must contain 12–128 characters");
+   if(typeof args.currentPassword==="string"&&args.currentPassword.length>256)return error("Invalid current password");
    const client=await pool.connect();
    try{
     await client.query("BEGIN");
@@ -136,6 +140,7 @@ export async function POST(req:NextRequest){
    return getSnapshot({...user,mustChangePassword:change?false:user.mustChangePassword});
   }
   if(action==="privacy"){
+   if(typeof args.visible!=="boolean")return error("Privacy preference must be true or false");
    await pool.query("UPDATE users SET show_in_attendee_lists=$1 WHERE id=$2",[args.visible===true,user.id]);
    return getSnapshot(user);
   }
@@ -145,7 +150,7 @@ export async function POST(req:NextRequest){
    if(!c||typeof c!=="object")return error("Missing organization");
    const name=text(c.name,160),id=text(c.id,120)||randomUUID();
    const domains=Array.isArray(c.domains)?[...new Set(c.domains.map(x=>text(x,255).toLowerCase()))]:[];
-   if(name.length<3||!domains.length||domains.some(d=>!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)))return error("Invalid organization name or domains");
+   if(name.length<3||!domains.length||domains.some(d=>!validWorkEmail("employee@"+d)))return error("Invalid organization name or domains");
    const personal=domains.find(isPersonalDomain);
    if(personal)return error(personal+" is a public email provider. Anyone can create an address there, so it can't be an organization's work domain.");
    const client=await pool.connect();
@@ -166,9 +171,9 @@ export async function POST(req:NextRequest){
   }
   if(action==="companyStatus"){
    if(!requireAdmin(user))return denied();
-   const id=text(args.companyId,120);
-   await pool.query("UPDATE organizations SET status=CASE WHEN status='active' THEN 'suspended' ELSE 'active' END WHERE id=$1",[id]);
-   await logAudit(pool,user,"organization.status",id,id);
+   const id=text(args.companyId,120),status=args.status;
+   if(status!=="active"&&status!=="suspended")return error("Choose active or suspended status");
+   const client=await pool.connect();try{await client.query("BEGIN");const changed=await client.query("UPDATE organizations SET status=$1 WHERE id=$2 RETURNING id",[status,id]);if(!changed.rowCount){await client.query("ROLLBACK");return error("Organization not found",404);}if(status==="suspended")await client.query("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE organization_id=$1)",[id]);await logAudit(client,user,"organization.status",id,id);await client.query("COMMIT");}catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
    return getSnapshot(user);
   }
   if(action==="editEmployee"||action==="changeEmployeeStatus"){
@@ -244,7 +249,7 @@ export async function POST(req:NextRequest){
    const client=await pool.connect();
    try{
     await client.query("BEGIN");
-    await client.query("UPDATE users SET password_hash=$1,must_change_password=true,failed_attempts=0,locked_until=NULL"+(process.env.PORTAL_V3_ENABLED==="true"?",v3_temporary_password_expires_at=CASE WHEN id LIKE 'EMP-%' THEN now()+interval '24 hours' ELSE NULL END":"")+" WHERE id=$2",[await passwordHash(temporaryPassword),id]);
+    await client.query("UPDATE users SET password_hash=$1,must_change_password=true,failed_attempts=0,locked_until=NULL"+(process.env.PORTAL_V3_ENABLED==="true"?",v3_temporary_password_expires_at=now()+interval '24 hours'":"")+" WHERE id=$2",[await passwordHash(temporaryPassword),id]);
     await client.query("DELETE FROM sessions WHERE user_id=$1",[id]);
     await logAudit(client,user,"user.password_reset",id,target.organization_id);
     await client.query("COMMIT");
@@ -254,7 +259,7 @@ export async function POST(req:NextRequest){
   }
   if(action==="invite"){
    if(!requireAdmin(user))return denied();
-   const email=text(args.email,255).toLowerCase(),companyId=text(args.companyId,120),managerName=text(args.name,100)||email.split("@")[0].replace(/[._-]+/g," ");
+   const email=normalizeWorkEmail(args.email),companyId=text(args.companyId,120),managerName=text(args.name,100)||email.split("@")[0].replace(/[._-]+/g," ");
    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||managerName.length<2)return error("Enter manager name and valid work email");
    const domain=email.split("@")[1];
    const org=await pool.query("SELECT o.name FROM organization_domains d JOIN organizations o ON o.id=d.organization_id WHERE d.domain=$1 AND d.organization_id=$2 AND o.status='active'",[domain,companyId]);
@@ -263,7 +268,7 @@ export async function POST(req:NextRequest){
    if(!process.env.RESEND_API_KEY||!process.env.ONBOARDING_FROM_EMAIL)return error("Manager email delivery is not configured. Configure RESEND_API_KEY and ONBOARDING_FROM_EMAIL first.",503);
    let countryCode="";
    if(process.env.PORTAL_V3_ENABLED==="true"){
-    countryCode=text(args.countryCode,2).toUpperCase();
+    countryCode=text(args.countryCode,20).toUpperCase();
     const countries=await pool.query("SELECT code FROM v3_countries WHERE organization_id=$1 ORDER BY code",[companyId]);
     if(!countries.rowCount)return error("Add a country under Global hierarchy before inviting its manager.",409);
     if(!countryCode&&countries.rows.length===1)countryCode=countries.rows[0].code;
@@ -332,8 +337,8 @@ export async function POST(req:NextRequest){
    if(!target||target.role==="platform_admin"||!(requireAdmin(user)||(action==="approveUser"&&requireCompanyAdmin(user,target.organization_id))))return denied();
    if(action==="approveUser"){
      await pool.query("UPDATE users SET verified=true WHERE id=$1",[id]);
-   }else await pool.query("UPDATE users SET status=CASE WHEN status='active' THEN 'suspended' ELSE 'active' END WHERE id=$1",[id]);
-   await logAudit(pool,user,action==="approveUser"?"user.approve":"user.status",id,target.organization_id);
+   }else{const status=args.status;if(status!=="active"&&status!=="suspended")return error("Choose active or suspended status");const client=await pool.connect();try{await client.query("BEGIN");await client.query("UPDATE users SET status=$1 WHERE id=$2",[status,id]);if(status==="suspended")await client.query("DELETE FROM sessions WHERE user_id=$1",[id]);await logAudit(client,user,"user.status",id,target.organization_id);await client.query("COMMIT");}catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}}
+   if(action==="approveUser")await logAudit(pool,user,"user.approve",id,target.organization_id);
    return getSnapshot(user);
   }
   if(action==="recurringDrafts"){
@@ -353,7 +358,7 @@ export async function POST(req:NextRequest){
   }
   if(action==="saveEvent"){
    const e=args.event as PortalEvent;
-   if(!e||typeof e!=="object"||!text(e.id,120)||!["draft","published","cancelled"].includes(e.status)||user.companyId!==text(e.companyId,120))return denied();
+   if(!e||typeof e!=="object"||Array.isArray(e)||typeof e.id!=="string"||!e.id.trim()||e.id.length>120||!["draft","published","cancelled"].includes(e.status)||user.companyId!==text(e.companyId,120))return denied();
    const companyAdmin=requireCompanyAdmin(user,e.companyId);
    const assignedState=companyAdmin?null:await eventEditorState(user,e.companyId);
    const editorCountry=await eventEditorCountry(user,e.companyId);
@@ -361,6 +366,8 @@ export async function POST(req:NextRequest){
    const existing=await pool.query("SELECT id,organization_id,created_by,payload FROM events WHERE id=$1",[text(e.id,120)]);
    if(existing.rowCount&&existing.rows[0].organization_id!==user.companyId)return denied();
    const prior=existing.rows[0]?.payload as PortalEvent|undefined;
+   if(prior?.status==="cancelled")return error("Cancelled events cannot be edited. Duplicate the event to create a new one.",409);
+   if(prior?.status==="published"&&e.status==="draft")return error("Published events cannot be returned to draft. Cancel if necessary.",409);
    if(assignedState&&prior?.stateId!==undefined&&prior.stateId!==assignedState)return denied();
    if(assignedState&&existing.rowCount&&!prior?.stateId)return denied();
    if(assignedState&&e.stateId&&e.stateId!==assignedState)return denied();
@@ -369,6 +376,7 @@ export async function POST(req:NextRequest){
    if(editorCountry&&prior&&!prior.countryCode&&!prior.stateId&&existing.rows[0]?.created_by!==user.id)return denied();
    if(editorCountry&&e.countryCode&&e.countryCode!==editorCountry)return denied();
    // Trim speaker text so names don't carry stray spaces into cards, labels and screen-reader text.
+   if(e.speakers!==undefined&&(!Array.isArray(e.speakers)||e.speakers.some(s=>!s||typeof s!=="object")))return error("Invalid speaker list");
    const speakers=Array.isArray(e.speakers)?e.speakers.map(s=>({...s,name:text(s.name,120),jobTitle:text(s.jobTitle,120),company:text(s.company,120),
     talkTitle:text(s.talkTitle,200),bio:text(s.bio,2000),agendaSlot:text(s.agendaSlot,120),linkedIn:text(s.linkedIn,300),github:text(s.github,300),website:text(s.website,300)})):e.speakers;
    const event:PortalEvent={...e,speakers,stateId:assignedState||prior?.stateId||e.stateId||undefined,countryCode:editorCountry||prior?.countryCode||undefined,title:text(e.title,160),location:text(e.location,300),contactEmail:text(e.contactEmail,255),createdBy:existing.rows[0]?.created_by||user.id};
@@ -399,6 +407,8 @@ export async function POST(req:NextRequest){
     await client.query("BEGIN");
     const present=await client.query("SELECT * FROM events WHERE id=$1 FOR UPDATE",[event.id]);
     if(present.rowCount){
+      if(present.rows[0].status==="cancelled"||present.rows[0].status==="published"&&event.status==="draft"){await client.query("ROLLBACK");return error("Event status changed. Refresh before editing.",409);}
+      if(new Date(present.rows[0].starts_at).getTime()<=Date.now()&&(!sameTime(present.rows[0].starts_at,event.startsAt)||!sameTime(present.rows[0].ends_at,event.endsAt))){await client.query("ROLLBACK");return error("An event that has started cannot change its dates.",409);}
       if(present.rows[0].organization_id!==user.companyId||assignedState&&present.rows[0].payload?.stateId!==assignedState||present.rows[0].payload?.stateId!==event.stateId||editorCountry&&present.rows[0].payload?.countryCode&&present.rows[0].payload.countryCode!==editorCountry){await client.query("ROLLBACK");return denied();}
       const reserved=await client.query("SELECT count(*)::int AS count FROM registrations WHERE event_id=$1 AND status='going'",[event.id]);
       if(Number(reserved.rows[0].count)>cap){await client.query("ROLLBACK");return error("Capacity cannot be below registered attendees");}
@@ -407,7 +417,7 @@ export async function POST(req:NextRequest){
       if(event.status==="published"&&new Date(event.startsAt)>new Date()){
        const openSlots=Math.max(0,cap-Number(reserved.rows[0].count));
        if(openSlots>0){
-        const waiting=await client.query("SELECT id FROM registrations WHERE event_id=$1 AND status='waitlisted' ORDER BY waitlisted_at,id LIMIT $2 FOR UPDATE",[event.id,openSlots]);
+        const waiting=await client.query("SELECT r.id FROM registrations r JOIN users u ON u.id=r.user_id JOIN organizations o ON o.id=u.organization_id WHERE r.event_id=$1 AND r.status='waitlisted' AND u.status='active' AND u.verified=true AND u.must_change_password=false AND o.status='active' ORDER BY r.waitlisted_at,r.id LIMIT $2 FOR UPDATE OF r",[event.id,openSlots]);
         for(const item of waiting.rows)await client.query("UPDATE registrations SET status='going',promoted_at=now() WHERE id=$1",[item.id]);
        }
       }
@@ -469,15 +479,16 @@ export async function POST(req:NextRequest){
      }
     }
     if(action==="removeParticipant"){
+      if(new Date(event.starts_at)<=new Date()){await client.query("ROLLBACK");return error("The event has started. Correct attendance instead of removing registrations.",409);}
       const member=await client.query("SELECT 1 FROM users WHERE id=$1 AND organization_id=$2",[employeeId,event.organization_id]);
       if(!member.rowCount){await client.query("ROLLBACK");return denied();}
     }
     const previous=await client.query("SELECT * FROM registrations WHERE event_id=$1 AND user_id=$2",[eventId,employeeId]);
     const oldStatus=previous.rows[0]?.status;
     if(action==="register"){
-      if(process.env.PORTAL_V3_ENABLED==="true"&&user.role==="employee"&&event.payload?.stateId){
-       const eligible=await client.query("SELECT 1 FROM v3_memberships WHERE user_id=$1 AND organization_id=$2 AND state_id=$3 AND level IN ('state_admin','employee')",[user.id,event.organization_id,event.payload.stateId]);
-       if(!eligible.rowCount){await client.query("ROLLBACK");return error("This event belongs to another state",403);}
+      if(process.env.PORTAL_V3_ENABLED==="true"&&user.role==="employee"&&(event.payload?.stateId||event.payload?.countryCode)){
+       const eligible=await client.query("SELECT 1 FROM v3_memberships WHERE user_id=$1 AND organization_id=$2 AND ($3::text IS NULL OR state_id=$3) AND ($4::text IS NULL OR country_code=$4) AND level IN ('state_admin','employee')",[user.id,event.organization_id,event.payload.stateId||null,event.payload.countryCode||null]);
+       if(!eligible.rowCount){await client.query("ROLLBACK");return error("This event is outside your assigned location",403);}
       }
       if(process.env.PORTAL_V3_ENABLED==="true"&&user.role==="company_admin"){
        const assignedCountry=await eventEditorCountry(user,event.organization_id);
@@ -500,8 +511,8 @@ export async function POST(req:NextRequest){
       if(action==="cancelRegistration"&&new Date(event.starts_at)<=new Date()){await client.query("ROLLBACK");return error("Event has started",409);}
       if(oldStatus!=="going"&&oldStatus!=="waitlisted"){await client.query("ROLLBACK");return error("No active RSVP",409);}
       await client.query("UPDATE registrations SET status='cancelled',cancelled_at=now() WHERE event_id=$1 AND user_id=$2",[eventId,employeeId]);
-      if(oldStatus==="going"&&event.status==="published"){
-       const next=await client.query("SELECT id FROM registrations WHERE event_id=$1 AND status='waitlisted' ORDER BY waitlisted_at,id LIMIT 1 FOR UPDATE",[eventId]);
+      if(oldStatus==="going"&&event.status==="published"&&new Date(event.starts_at)>new Date()){
+       const next=await client.query("SELECT r.id FROM registrations r JOIN users u ON u.id=r.user_id JOIN organizations o ON o.id=u.organization_id WHERE r.event_id=$1 AND r.status='waitlisted' AND u.status='active' AND u.verified=true AND u.must_change_password=false AND o.status='active' ORDER BY r.waitlisted_at,r.id LIMIT 1 FOR UPDATE OF r",[eventId]);
        if(next.rowCount)await client.query("UPDATE registrations SET status='going',promoted_at=now() WHERE id=$1",[next.rows[0].id]);
       }
     }
