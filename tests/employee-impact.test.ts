@@ -24,7 +24,9 @@ test("explicit SDG overrides demo fallback and ordinary events stay unassigned",
  assert.equal(eventGoal({...e,id:"user-created",primarySdg:undefined}),null);
 });
 test("employee dashboard follows KPI then analytics then details order",()=>{
- const c=readFileSync(new URL("../src/components/v3-workspace.tsx",import.meta.url),"utf8");
- const k=c.indexOf("Verified events attended"),charts=c.indexOf("<ImpactCharts"),events=c.indexOf("My next registered events"),history=c.indexOf("My verified contributions");
- assert.ok(k>=0&&k<charts&&charts<events&&events<history);
+ const c=readFileSync(new URL("../src/components/employee-dashboard.tsx",import.meta.url),"utf8");
+ const k=c.indexOf("Your impact at a glance"),charts=c.indexOf("<ImpactCharts"),events=c.indexOf("Upcoming registrations ("),history=c.indexOf("Verified contributions");
+ assert.ok(k>=0&&k<charts&&charts<history&&events>=0);
+ assert.match(c,/<MiniCalendar/);
+ assert.doesNotMatch(c,/className="evd-sidebar"/);
 });

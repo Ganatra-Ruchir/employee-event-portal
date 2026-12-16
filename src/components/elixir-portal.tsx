@@ -13,7 +13,8 @@ import {DiscoverBrowse, EventTile, GoingFaces, EventCover} from "@/components/ev
 import dynamic from "next/dynamic";
 const V3Workspace=dynamic(()=>import("@/components/v3-workspace"),{loading:()=> <section className="ep-panel" aria-busy="true"><p>Opening team workspace…</p></section>});
 const SpeakerGallery=dynamic(()=>import("@/components/speaker-gallery").then(m=>m.SpeakerGallery),{loading:()=> <div className="ep-hint">Loading speaker cards…</div>});
-import {PlatformOverview,CompanyOverview,WorkspaceHeading,WorkspaceSection} from "@/components/admin-workspace";
+import {CompanyOverview,WorkspaceHeading,WorkspaceSection} from "@/components/admin-workspace";
+import RoleDashboard from "@/components/role-dashboard";
 import {CompanyDirectory,PeopleDirectory,AccountDirectory,InvitationDirectory} from "@/components/admin-directory";
 import CompanyApplicationsAdmin from "@/components/company-applications-admin";
 import {EmployeeEditor} from "@/components/employee-editor";
@@ -756,7 +757,7 @@ export default function ElixirPortal(){
       <div className="ep-top-left"><button className="ep-menu" aria-label="Toggle navigation" onClick={()=>setMenu(!menu)}><Menu size={20}/></button><span className="ep-brand"><span className="cc-brand-mark" aria-hidden="true">E</span>Employee Volunteer System</span><span className="ep-divider-line"/><span className="ep-context">{current.role==="platform_admin"?"Platform management":company?.name||"Company events"}</span></div>
       <nav className="ep-top-navigation" aria-label="Main navigation">
         <div className="ep-nav-title">{isStateAdmin?"State admin":roleName(current.role)}</div>
-        {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>goto(v)}>{v==="home"?<LayoutDashboard size={18}/>:v==="events"?<CalendarDays size={18}/>:v==="companies"?<Building2 size={18}/>:v==="invitations"?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||(!remote&&previewActor(current,data).level==="state_admin")?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
+        {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>goto(v)}>{v==="home"?<LayoutDashboard size={18}/>:v==="events"?<CalendarDays size={18}/>:v==="companies"?<Building2 size={18}/>:v==="invitations"?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||isStateAdmin?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
       </nav>
  
       <div className="ep-top-right">
@@ -784,7 +785,7 @@ export default function ElixirPortal(){
         </div>}
         {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>goto("events")}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
-        {(view==="home"&&current.role==="employee"||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"?view:"home"}/> }
+        {(view==="home"&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"?view:"home"}/> }
         {view==="events"&&current.role==="employee"&&!isStateAdmin&&<DiscoverBrowse
           data={data} events={companyEvents} now={now}
           onOpen={e=>{openEvent(e.id);}}
@@ -794,14 +795,8 @@ export default function ElixirPortal(){
           placesOnly={placesOnly} setPlacesOnly={setPlacesOnly}
           searchOpen={searchOpen} setSearchOpen={setSearchOpen}
         />}
-        {view==="home"&&current.role==="platform_admin"&&<PlatformOverview
-          data={data}
-          onEvent={e=>openEvent(e.id)} now={now}
-        />}
-        {view==="home"&&current.role==="company_admin"&&company&&<CompanyOverview
-          data={data} current={current} company={company} now={now}
-          onEvent={e=>openEvent(e.id)}
-        />}
+        {view==="home"&&(current.role==="platform_admin"||isCountryAdmin||isStateAdmin)&&<RoleDashboard key={current.id} user={current} data={data} remote={remote} role={current.role==="platform_admin"?"root":isStateAdmin?"state_admin":"country_admin"} now={now} onEvent={openEvent} onNavigate={goto}/>}
+        {view==="home"&&current.role==="company_admin"&&!isCountryAdmin&&company&&<CompanyOverview data={data} current={current} company={company} now={now} onEvent={e=>openEvent(e.id)}/>}
         {view==="events"&&(current.role==="company_admin"||current.role==="platform_admin"||isStateAdmin)&&<>
           <WorkspaceHeading eyebrow={(company?.name||"COMPANY").toUpperCase()+" · EVENT MANAGEMENT"} title={current.role==="platform_admin"?"All partner events":isStateAdmin?"State events":"Manage events"} description={current.role==="platform_admin"?"Track events across partner organizations.":isStateAdmin?"Create and manage events for your assigned state. Other states are view-only.":"Plan, publish and manage events for your organization."}
             action={current.role==="company_admin"||isStateAdmin?<Action onClick={()=>{setEditingEvent({...initialEvent(current.companyId!,current.id),stateId:assignedEventState||undefined,countryCode:remote?remoteCountryCode||undefined:previewActor(current,data).scope?.country_code||undefined,contactEmail:current.email});goto("eventForm");}}><Plus size={17}/> Create event</Action>:undefined}/>
