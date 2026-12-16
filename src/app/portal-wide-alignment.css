@@ -246,3 +246,22 @@
 @media(max-width:1350px){.att-visual-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:950px){.att-visual-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.att-visual-grid{grid-template-columns:minmax(0,1fr)}.att-visual-heading .cc-att-search{width:100%}}
+
+/* Consistent event card geometry across the employee and administrator catalogs. */
+.ep-shell.ep-shell.ep-shell .ep-main :is(.ed-tile-grid,.ed-event-grid){align-items:stretch!important;grid-auto-rows:1fr!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile{display:flex!important;flex-direction:column!important;align-items:stretch!important;align-self:stretch!important;height:100%!important;min-height:0!important;width:100%!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-cover{flex:0 0 auto!important;aspect-ratio:16/9!important;height:auto!important;width:100%!important;overflow:hidden!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-cover .ed-cover{width:100%!important;height:100%!important;min-height:0!important;aspect-ratio:16/9!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-cover img{object-fit:cover!important;width:100%!important;height:100%!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content{display:flex!important;flex-direction:column!important;align-items:stretch!important;flex:1 1 auto!important;min-height:0!important;gap:7px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-card-heading{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:4px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content h3{font-size:16px!important;line-height:1.35!important;height:2.7em!important;min-height:2.7em!important;max-height:2.7em!important;display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden!important;margin:0!important;overflow-wrap:anywhere}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-card-org{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;display:block!important;min-height:1.4em;line-height:1.4!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-card-summary{height:2.9em!important;min-height:2.9em!important;max-height:2.9em!important;line-height:1.45!important;display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden!important;margin:0!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-card-meta{display:flex!important;align-items:center!important;min-height:20px!important;gap:5px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-card-meta>span{min-width:0;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-card-meta>svg{flex:none}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-capacity{margin-top:auto!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-card-footer{min-height:26px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:5px!important;flex-wrap:nowrap!important}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-card-footer>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ep-shell.ep-shell.ep-shell .ep-main .ed-tile-content .cc-view-details{margin-top:0!important;min-height:38px!important;display:flex!important;align-items:center!important;justify-content:center!important;flex:none!important}

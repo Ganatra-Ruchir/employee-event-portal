@@ -44,3 +44,11 @@ test("event registration uses a compact count-action-management row",()=>{
  assert.match(css,/\.ep-detail-side\.ep-compact-registration\{/);
  assert.match(css,/grid-template-columns:minmax\(88px,.22fr\)/);
 });
+
+test("event catalog reserves equal card heights and aligns detail actions",()=>{
+ const css=source("src/app/portal-wide-alignment.css");
+ assert.match(css,/grid-auto-rows:1fr!important/);
+ assert.match(css,/\.ed-tile\{display:flex!important;flex-direction:column!important/);
+ assert.match(css,/\.ed-tile-content \.cc-capacity\{margin-top:auto!important/);
+ assert.match(css,/-webkit-line-clamp:2/);
+});
