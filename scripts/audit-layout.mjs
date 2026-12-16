@@ -57,6 +57,7 @@ try{
      assert.equal(await page.locator(".cc-impact-chart").count(),3);
      if(viewport.width>=541){const heights=await page.locator(".cc-impact-chart").evaluateAll(els=>els.slice(0,2).map(e=>e.getBoundingClientRect().height));assert.ok(Math.max(...heights)-Math.min(...heights)<=2,label+": uneven paired impact card heights");}
      assert.equal(await page.locator(".evd-calendar").count(),1,label+": calendar missing");
+     assert.equal(await page.locator(".evd-sidebar").count(),0,label+": unwanted employee sidebar");
      const month=await page.locator(".evd-calendar-head strong").textContent();await page.getByRole("button",{name:"Next month"}).click();assert.notEqual(await page.locator(".evd-calendar-head strong").textContent(),month);await page.getByRole("button",{name:"Previous month"}).click();assert.equal(await page.locator(".evd-calendar-head strong").textContent(),month);
      assert.ok(await page.locator(".cc-impact-track").evaluateAll(els=>els.every(el=>getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)")),label+": hours tracks falsely appear filled");
      assert.equal(await page.locator(".cc-chart-legend").first().evaluate(el=>getComputedStyle(el).overflowY),"visible");

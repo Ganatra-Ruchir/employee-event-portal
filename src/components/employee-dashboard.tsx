@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {CalendarDays,ChevronLeft,ChevronRight,Clock3,Leaf,Target,Award,Search,CheckCircle2,Bell,Download,LayoutDashboard,MapPin,Sparkles,TrendingUp,FileText} from "lucide-react";
+import {CalendarDays,ChevronLeft,ChevronRight,Clock3,Leaf,Target,Award,Search,CheckCircle2,Bell,Download,MapPin,Sparkles,TrendingUp,FileText} from "lucide-react";
 import type {Person,PortalData,PortalEvent} from "@/lib/portal-model";
 import {registrationState} from "@/lib/portal-model";
 import {employeeImpact} from "@/lib/employee-impact";
@@ -22,7 +22,7 @@ function EventRow({event,onEvent,going=false}:{event:PortalEvent;onEvent:(id:str
 export default function EmployeeDashboard({user,data,verified,available,now,onEvent,onBrowse}:{user:Person;data:PortalData;verified:Row[];available:boolean;now:number;onEvent:(id:string)=>void;onBrowse:()=>void}){
  const [goal,setGoal]=useState(12),[showAll,setShowAll]=useState(false),[query,setQuery]=useState(""),[goalEdit,setGoalEdit]=useState(false),[draft,setDraft]=useState("12");
  const storageKey="evs-volunteer-goal:"+user.id;
- useEffect(()=>{try{const n=Number(localStorage.getItem(storageKey));if(n>=1&&n<=1000)setGoal(n);}catch{}},[storageKey]);
+ useEffect(()=>{const timer=window.setTimeout(()=>{try{const n=Number(localStorage.getItem(storageKey));if(n>=1&&n<=1000)setGoal(n);}catch{}},0);return()=>window.clearTimeout(timer);},[storageKey]);
  const registered=new Set(data.registrations.filter(r=>r.userId===user.id&&r.status==="going").map(r=>r.eventId));
  const companyEvents=data.events.filter(e=>e.companyId===user.companyId&&e.status==="published");
  const upcoming=companyEvents.filter(e=>Date.parse(e.startsAt)>now).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt));
@@ -35,7 +35,6 @@ export default function EmployeeDashboard({user,data,verified,available,now,onEv
  const saveGoal=()=>{const n=Number(draft);if(!Number.isFinite(n)||n<1||n>1000)return;setGoal(n);setGoalEdit(false);try{localStorage.setItem(storageKey,String(n));}catch{}};
  const download=()=>{const safe=(v:unknown)=>'"'+String(v??"").replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';const lines=[["Event","Date","Verified hours","Contribution"],...verified.map(r=>[r.title,date(String(r.starts_at)),num(Number(r.volunteer_minutes)/60),r.contribution])].map(row=>row.map(safe).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+lines],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="my-volunteer-history.csv";a.click();URL.revokeObjectURL(url);};
  return <div className="evd-dashboard">
- <aside className="evd-sidebar" aria-label="Dashboard sections"><div className="evd-sidebar-brand"><Leaf size={20}/> MY VOLUNTEERING</div><a href="#evd-top"><LayoutDashboard size={18}/> Overview</a><a href="#evd-events"><CalendarDays size={18}/> Upcoming events</a><a href="#evd-insights"><TrendingUp size={18}/> Impact insights</a><a href="#evd-docs"><FileText size={18}/> Documents</a><div className="evd-side-note">Volunteer.<br/>Create impact.<br/>Together.</div></aside>
  <div className="evd-left" id="evd-top">
  <header className="evd-welcome"><div><small>MY VOLUNTEERING JOURNEY</small><h1>Welcome back, {user.fullName.trim().split(/\s+/)[0]}!</h1><p>Your impact, opportunities and next steps.</p></div><Leaf size={42} aria-hidden="true"/></header>
  <section className="evd-hero"><h2><TrendingUp size={21}/> Your impact at a glance</h2><p>Verified activity and upcoming commitments.</p><div className="evd-kpis v3-metrics"><div><CheckCircle2 size={20}/><strong>{available?impact.attended:"—"}</strong><span>Events attended</span></div><div><Clock3 size={20}/><strong>{available?num(hours):"—"}</strong><span>Volunteer hours</span></div><div><CalendarDays size={20}/><strong>{next.length}</strong><span>Upcoming registrations</span></div></div></section>
