@@ -1,3 +1,4 @@
+import {normalizeLocationName,locationKey,validLocationName,approvedWorkEmail} from "./location-validation";
 import {canAssign,canManageScope,type V3Actor,type V3Membership,type V3Scope} from "./v3-permissions";
 import {DEMO_PASSWORD,isPersonalDomain,type PortalData,type Person} from "./portal-model";
 import type {AttendanceMark,WalkIn} from "./event-attendance";
@@ -46,7 +47,7 @@ export function previewWorkspace(user:Person,data:PreviewData){
 }
 export async function previewAction(user:Person,input:PreviewData,a:Record<string,unknown>,hash:(s:string)=>Promise<string>):Promise<{data:PreviewData;credentials:Row|null}>{
  const d=structuredClone(seedPreview(input)),v=d.v3!,actor=previewActor(user,d);
- const action=str(a.action),org=str(a.organization_id),country=str(a.country_code).toUpperCase(),state=str(a.state_id)||null,branch=str(a.branch_id)||null,name=str(a.name),email=str(a.email).toLowerCase();
+ const action=str(a.action),org=str(a.organization_id),country=str(a.country_code).toUpperCase(),state=str(a.state_id)||null,branch=str(a.branch_id)||null,name=normalizeLocationName(a.name),email=str(a.email).toLowerCase().trim();
  const scope=scopeOf(org,country,state,branch),company=d.companies.find(c=>c.id===org&&c.status==="active");
  if(!company||!/^[A-Z]{2}$/.test(country)||!canManageScope(actor,scope))throw Error("Invalid or unauthorized scope");
  const hasCountry=v.countries.some(c=>c.organization_id===org&&c.code===country);
@@ -79,11 +80,20 @@ export async function previewAction(user:Person,input:PreviewData,a:Record<strin
   if(hasCountry||name.length<2||name.length>100)throw Error("Enter a new country and valid name");
   v.countries.push({organization_id:org,code:country,name,organization_name:company.name});
  }else if(action==="state"&&actor.level==="country_admin"){
-  if(!hasCountry||name.length<2||v.states.some(x=>x.organization_id===org&&x.country_code===country&&x.name===name))throw Error("Enter a unique state name");
+  if(!hasCountry||!validLocationName(name)||v.states.some(x=>x.organization_id===org&&x.country_code===country&&locationKey(x.name)===locationKey(name)))throw Error("Enter a unique state name");
   v.states.push({id:crypto.randomUUID(),organization_id:org,country_code:country,name});
  }else if(action==="branch"&&actor.level==="country_admin"){
-  if(!hasState||name.length<2||v.branches.some(b=>b.state_id===state&&b.name===name))throw Error("Select a state and unique branch name");
+  if(!hasState||!validLocationName(name,160)||v.branches.some(b=>b.state_id===state&&locationKey(b.name)===locationKey(name)))throw Error("Select a state and unique branch name");
   v.branches.push({id:crypto.randomUUID(),...scopeOf(org,country,state),name});
+ }else if(action==="stateRename"&&actor.level==="country_admin"){
+  const target=v.states.find(x=>x.id===state&&x.organization_id===org&&x.country_code===country);if(!target||!validLocationName(name)||v.states.some(x=>x.id!==state&&x.organization_id===org&&x.country_code===country&&locationKey(x.name)===locationKey(name)))throw Error("Choose a unique state name");target.name=name;
+ }else if(action==="branchRename"&&actor.level==="country_admin"){
+  const target=v.branches.find(x=>x.id===branch&&x.state_id===state&&x.organization_id===org&&x.country_code===country);if(!target||!validLocationName(name,160)||v.branches.some(x=>x.id!==branch&&x.state_id===state&&locationKey(x.name)===locationKey(name)))throw Error("Choose a unique branch name");target.name=name;
+ }else if(["stateAdminUpdate","stateAdminStatus","stateAdminReset"].includes(action)&&actor.level==="country_admin"){
+  const m=v.members.find(m=>m.user_id===str(a.user_id)&&m.level==="state_admin"),u=d.users.find(u=>u.id===m?.user_id);if(!m||!u||!canManageScope(actor,m))throw Error("Account outside your country scope");
+  if(action==="stateAdminUpdate"){if(name.length<2||name.length>100||!approvedWorkEmail(email,company.domains)||d.users.some(x=>x.id!==u.id&&x.email.toLowerCase()===email))throw Error("Enter a unique approved work email and name");u.fullName=name;u.email=email;u.department=str(a.department);}
+  else if(action==="stateAdminStatus"){if(a.status!=="active"&&a.status!=="suspended")throw Error("Invalid status");u.status=a.status;}
+  else{const password=crypto.randomUUID().replaceAll("-","").slice(0,24);u.password=await hash(password);u.mustChangePassword=true;u.temporaryPasswordConsumedAt=undefined;u.temporaryPasswordExpiresAt=new Date(Date.now()+86400000).toISOString();credentials={employeeId:u.employeeNumber||u.id,email:u.email,temporaryPassword:password,expiresIn:"24 hours"};}
  }else if(action==="assignCountryAdmin"&&actor.level==="root"){
   const target=d.users.find(u=>u.email===email&&u.companyId===org&&u.role==="company_admin"&&u.verified&&u.status==="active");
   if(!hasCountry||!target)throw Error("Select a country and approved company administrator");

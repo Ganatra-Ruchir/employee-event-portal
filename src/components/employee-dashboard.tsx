@@ -19,17 +19,18 @@ export default function EmployeeDashboard({user,data,verified,available,now,onEv
  const [goal,setGoal]=useState(12),[showAll,setShowAll]=useState(false),[query,setQuery]=useState(""),[goalEdit,setGoalEdit]=useState(false),[draft,setDraft]=useState("12");
  const storageKey="evs-volunteer-goal:"+user.id;
  useEffect(()=>{const timer=window.setTimeout(()=>{try{const n=Number(localStorage.getItem(storageKey));if(n>=1&&n<=1000)setGoal(n);}catch{}},0);return()=>window.clearTimeout(timer);},[storageKey]);
+ const waiting=new Set(data.registrations.filter(r=>r.userId===user.id&&r.status==="waitlisted").map(r=>r.eventId));
  const registered=new Set(data.registrations.filter(r=>r.userId===user.id&&r.status==="going").map(r=>r.eventId));
  const companyEvents=data.events.filter(e=>e.companyId===user.companyId&&e.status==="published");
  const upcoming=companyEvents.filter(e=>Date.parse(e.startsAt)>now).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt));
  const interests=new Set(companyEvents.filter(e=>registered.has(e.id)).map(e=>e.category));
- const next=upcoming.filter(e=>registered.has(e.id)),suggested=upcoming.filter(e=>!registered.has(e.id)&&registrationState(e,data,now)==="open").filter(e=>!query||[e.title,e.category,e.location].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(interests.has(b.category))-Number(interests.has(a.category))||Date.parse(a.startsAt)-Date.parse(b.startsAt)).slice(0,3);
+ const next=upcoming.filter(e=>registered.has(e.id)),suggested=upcoming.filter(e=>!registered.has(e.id)&&!waiting.has(e.id)&&["open","waitlist"].includes(registrationState(e,data,now))).filter(e=>!query||[e.title,e.category,e.location].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(interests.has(b.category))-Number(interests.has(a.category))||Date.parse(a.startsAt)-Date.parse(b.startsAt)).slice(0,3);
  const byId=new Map(companyEvents.map(e=>[e.id,e]));
  const impact=employeeImpact(data,user.id,user.companyId,verified,now),hours=verified.reduce((s,r)=>s+Number(r.volunteer_minutes||0),0)/60;
- const currentDate=new Date(now),quarterStart=new Date(currentDate.getFullYear(),Math.floor(currentDate.getMonth()/3)*3,1).getTime(),quarterHours=verified.filter(r=>Date.parse(String(r.starts_at))>=quarterStart&&Date.parse(String(r.starts_at))<=now).reduce((s,r)=>s+Number(r.volunteer_minutes||0),0)/60;
+ const currentDate=new Date(now+19800000),quarterStart=Date.UTC(currentDate.getUTCFullYear(),Math.floor(currentDate.getUTCMonth()/3)*3,1)-19800000,quarterHours=verified.filter(r=>Date.parse(String(r.starts_at))>=quarterStart&&Date.parse(String(r.starts_at))<=now).reduce((s,r)=>s+Number(r.volunteer_minutes||0),0)/60;
  const pct=Math.min(100,Math.round(quarterHours/goal*100));
  const activity=[...verified.map(r=>({id:String(r.id??r.event_id),title:"Contribution verified",detail:String(r.title)+" · "+num(Number(r.volunteer_minutes)/60)+" h",at:String(r.verified_at??r.starts_at),event:byId.get(String(r.event_id??r.id))})),...data.registrations.filter(r=>r.userId===user.id&&r.status==="going"&&byId.has(r.eventId)).map(r=>({id:r.id,title:"Event registered",detail:byId.get(r.eventId)!.title,at:r.createdAt,event:byId.get(r.eventId)}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,4);
- const saveGoal=()=>{const n=Number(draft);if(!Number.isFinite(n)||n<1||n>1000)return;setGoal(n);setGoalEdit(false);try{localStorage.setItem(storageKey,String(n));}catch{}};
+ const saveGoal=()=>{const n=Number(draft);if(!Number.isInteger(n)||n<1||n>1000)return;setGoal(n);setGoalEdit(false);try{localStorage.setItem(storageKey,String(n));}catch{}};
  const download=()=>{const safe=(v:unknown)=>'"'+String(v??"").replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';const lines=[["Event","Date","Verified hours","Contribution"],...verified.map(r=>[r.title,date(String(r.starts_at)),num(Number(r.volunteer_minutes)/60),r.contribution])].map(row=>row.map(safe).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+lines],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="my-volunteer-history.csv";a.click();URL.revokeObjectURL(url);};
  return <div className="evd-dashboard">
  <div className="evd-left" id="evd-top">

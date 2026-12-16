@@ -1,3 +1,4 @@
+import {validWorkEmail} from "./location-validation";
 export type BulkEmployee={name:string;email:string;department:string};
 export function validateBulkEmployees(input:unknown):{rows:BulkEmployee[];error:string}{
  if(!Array.isArray(input)||input.length<1||input.length>25)return {rows:[],error:"Enter 1–25 employees per batch."};
@@ -5,7 +6,7 @@ export function validateBulkEmployees(input:unknown):{rows:BulkEmployee[];error:
  for(let i=0;i<input.length;i++){
   const x=input[i];if(!x||typeof x!=="object")return {rows:[],error:"Invalid row "+(i+1)};
   const name=typeof x.name==="string"?x.name.trim():"",email=typeof x.email==="string"?x.email.trim().toLowerCase():"",department=typeof x.department==="string"?x.department.trim():"";
-  if(name.length<2||name.length>100||email.length>255||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||department.length>100)return {rows:[],error:"Row "+(i+1)+": enter a valid name, company email and department."};
+  if(name.length<2||name.length>100||email.length>255||!validWorkEmail(email)||department.length>100)return {rows:[],error:"Row "+(i+1)+": enter a valid name, company email and department."};
   if(seen.has(email))return {rows:[],error:"Duplicate email at row "+(i+1)+"."};
   seen.add(email);rows.push({name,email,department});
  }
