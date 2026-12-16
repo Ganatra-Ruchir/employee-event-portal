@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
 import {databaseEnabled,getSessionWithMembership,sqlPool,passwordHash,makeToken,logAudit} from "@/lib/db/server";
+import {certificateEligibilitySql} from "@/lib/db/certificate-eligibility";
 import {sameOrigin} from "@/lib/http";
 import {validWalkInEmployeeId,validWalkInPhone} from "@/lib/attendance-validation";
 import {canAssign,canManageScope,type V3Actor,type V3Membership,type V3Scope} from "@/lib/v3-permissions";
@@ -25,7 +26,7 @@ export async function GET(req:NextRequest){
   const c=await context(req);if(!c)return fail("V3 is not enabled or sign-in is required",404);
   const {user,actor,db}=c;
   if(actor.level==="employee"){
-   const result=await db.query("SELECT e.id,e.title,e.starts_at,c.volunteer_minutes,c.contribution,c.verified_at FROM v3_contributions c JOIN events e ON e.id=c.event_id WHERE c.user_id=$1 AND e.organization_id=$2 AND e.status='published' ORDER BY e.starts_at DESC",[user.id,user.companyId]);
+   const result=await db.query(`SELECT e.id,e.title,e.starts_at,c.volunteer_minutes,c.contribution,c.verified_at,CASE WHEN ${certificateEligibilitySql} THEN 1 ELSE 0 END AS certificate_eligible FROM v3_contributions c JOIN events e ON e.id=c.event_id WHERE c.user_id=$1 AND e.organization_id=$2 AND e.status=\'published\' ORDER BY e.starts_at DESC`,[user.id,user.companyId]);
    const marks=await db.query("SELECT a.event_id,a.user_id,a.status FROM v3_attendance_marks a JOIN events e ON e.id=a.event_id WHERE a.user_id=$1 AND e.organization_id=$2 AND e.status='published' AND e.ends_at<=now()",[user.id,user.companyId]);
    return reply({level:actor.level,scope:actor.scope,contributions:result.rows,attendanceMarks:marks.rows});
   }

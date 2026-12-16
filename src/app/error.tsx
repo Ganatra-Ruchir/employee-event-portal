@@ -1,0 +1,3 @@
+"use client";
+import Link from "next/link";
+export default function ErrorPage({reset}:{error:Error&{digest?:string};reset:()=>void}){return <main className="evs-error-page"><section className="evs-error-card" role="alert"><span className="evs-error-mark" aria-hidden="true">E</span><p className="evs-error-kicker">WORKSPACE UNAVAILABLE</p><h1>Something went wrong.</h1><p>Try loading the page again. Your existing records have not been removed.</p><div className="evs-confirm-actions"><Link className="ep-button secondary" href="/overview">Overview</Link><button className="ep-button primary" onClick={reset}>Retry</button></div></section></main>;}

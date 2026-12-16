@@ -30,6 +30,7 @@ const AccountDirectory=dynamic(()=>import("@/components/admin-directory").then(m
 const InvitationDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.InvitationDirectory),{loading:TableSkeleton});
 const CompanyApplicationsAdmin=dynamic(()=>import("@/components/company-applications-admin"),{loading:TableSkeleton});
 const EmployeeEditor=dynamic(()=>import("@/components/employee-editor").then(m=>m.EmployeeEditor),{loading:FormSkeleton});
+import {ConfirmProvider,useConfirm} from "@/components/confirm-dialog";
 import {PersonAvatar} from "@/components/person-avatar";
 import {optimizeLocalAvatar,optimizePngAvatar,MAX_AVATAR_SOURCE_BYTES} from "@/lib/avatar-optimization";
 import {EventQuickActions} from "@/components/event-quick-actions";
@@ -275,7 +276,9 @@ function AuthPage({data,onLogin,onSignup,onVerified,onReset,remoteMode=false,onB
   </div>;
 }
 
-export default function ElixirPortal(){
+export default function ElixirPortal(){return <ConfirmProvider><PortalApplication/></ConfirmProvider>;}
+function PortalApplication(){
+  const confirmAction=useConfirm();
   const [data,setData]=useState<PortalData>(()=>({companies:[],users:[],events:[],registrations:[],invitations:[]}));
   const [remote,setRemote]=useState(false);
   const [remoteRole,setRemoteRole]=useState<"root"|"country_admin"|"state_admin"|"employee"|null>(null);
@@ -371,6 +374,7 @@ export default function ElixirPortal(){
   },[]);
   useEffect(()=>{if(remote||!session)return;const timer=window.setInterval(()=>setNow(Date.now()),30000);return ()=>window.clearInterval(timer);},[remote,session]);
   const requestRevision=useRef(0),activeWrites=useRef(0);
+  const [savingAction,setSavingAction]=useState(false);
   // Refresh the database feed while employees are signed in so newly
   // published events also reach the reminder bell without reloading.
   useEffect(()=>{
@@ -393,13 +397,14 @@ export default function ElixirPortal(){
     return ()=>{disposed=true;window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
   },[remote,session]);
   const remoteRequest=async(action:string,args:Record<string,unknown>={}):Promise<{error?:string;data?:PortalData;currentId?:string;message?:string;accessLevel?:"root"|"country_admin"|"state_admin"|"employee";accessStateId?:string|null;accessCountryCode?:string|null}>=>{
-    activeWrites.current++;requestRevision.current++;invalidatePortalSnapshot();
+    if(activeWrites.current)return {error:"Another change is being saved. Try again shortly."};
+    activeWrites.current++;setSavingAction(true);requestRevision.current++;invalidatePortalSnapshot();
     try{
       const r=await fetch("/api/portal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,args}),cache:"no-store"});
       const result=await r.json();
       if(!r.ok)return {error:result.error||"Request failed"};
       return result;
-    }catch{return {error:"Unable to reach the database server"};}finally{activeWrites.current--;requestRevision.current++;invalidatePortalSnapshot();}
+    }catch{return {error:"Unable to reach the database server"};}finally{activeWrites.current--;setSavingAction(false);requestRevision.current++;invalidatePortalSnapshot();}
   };
   const remoteRefresh=async()=>{
     try{
@@ -557,24 +562,20 @@ export default function ElixirPortal(){
     const next={...data,events:existing?data.events.map(x=>x.id===e.id?e:x):[...data.events,e]};
     if(save(promoteWaitlistLocally(e,next))){setEditingEvent(null);openEvent(e.id);flash(existing?"Event updated.":"Event created.");}
   }
-  function modifyRegistration(event:PortalEvent,cancel:boolean){
-    if(remote){
-      if(!window.confirm((cancel?"Cancel your RSVP for ":"Register for ")+event.title+"?"))return;
-      void remoteAction(cancel?"cancelRegistration":"register",{eventId:event.id},cancel?"RSVP cancelled.":"Registration updated.");return;
-    }
-    if(!current)return;
-    if(!cancel&&!window.confirm("Register for "+event.title+"?"))return;
-    if(cancel&&!window.confirm("Cancel your registration for "+event.title+"?"))return;
+  async function modifyRegistration(event:PortalEvent,cancel:boolean){
+    if(!current||activeWrites.current)return;
+    const {confirmed}=await confirmAction({title:cancel?"Cancel your registration?":"Register for this event?",message:cancel?"Your place may be released to another volunteer.":event.title+" — "+(remainingPlaces(event,data)===0?"Join the waitlist.":"Confirm your attendance commitment."),confirmLabel:cancel?"Cancel registration":remainingPlaces(event,data)===0?"Join waitlist":"Confirm registration",danger:cancel});
+    if(!confirmed||activeWrites.current)return;
+    if(remote){await remoteAction(cancel?"cancelRegistration":"register",{eventId:event.id},cancel?"Registration cancelled.":"Registration updated.");return;}
     const output=cancel?cancelLocally(current,event,data):registerLocally(current,event,data);
-    if(output.error)flash(output.error);else{save(output.data);flash(cancel?"RSVP cancelled.":output.data.registrations.find(r=>r.eventId===event.id&&r.userId===current.id)?.status==="waitlisted"?"You joined the waitlist.":"You are going to this event.");}
+    if(output.error)flash(output.error);else if(save(output.data))flash(cancel?"Registration cancelled.":output.data.registrations.find(r=>r.eventId===event.id&&r.userId===current.id)?.status==="waitlisted"?"You joined the waitlist.":"Registration confirmed.");
   }
-  function cancelEvent(event:PortalEvent){
-    if(remote){const reason=window.prompt("Cancellation reason (optional)","");if(reason===null||!window.confirm("Cancel this event?"))return;void remoteAction("cancelEvent",{eventId:event.id,reason},"Event cancelled.");return;}
-    if(!canManageEvent(event))return;
-    const reason=window.prompt("Reason for cancellation (optional):","")??null;
-    if(reason===null)return;
-    if(!window.confirm("Cancel this event? Employees will see the cancellation status."))return;
-    save({...data,events:data.events.map(e=>e.id===event.id?{...e,status:"cancelled",cancellationReason:reason}:e)});flash("Event cancelled.");
+  async function cancelEvent(event:PortalEvent){
+    if(!canManageEvent(event)||activeWrites.current)return;
+    const {confirmed,reason}=await confirmAction({title:"Cancel event?",message:"Employees will see the cancellation status. This action is irreversible.",confirmLabel:"Cancel event",danger:true,reason:true});
+    if(!confirmed||activeWrites.current)return;
+    if(remote){await remoteAction("cancelEvent",{eventId:event.id,reason},"Event cancelled.");return;}
+    if(save({...data,events:data.events.map(e=>e.id===event.id?{...e,status:"cancelled",cancellationReason:reason}:e)}))flash("Event cancelled.");
   }
   function removeParticipant(event:PortalEvent,userId:string){
     if(remote){if(!window.confirm("Remove this participant?"))return;void remoteAction("removeParticipant",{eventId:event.id,userId},"Participant removed.");return;}
@@ -775,7 +776,7 @@ export default function ElixirPortal(){
     <div className="ep-layout">
      <main className="ep-main" id="main-content" tabIndex={-1}>
                 {!remote&&<div className="ep-demobar"><strong>Preview mode.</strong> Fictional sample data stays in this browser. It is not shared between devices.</div>}
-        {notice&&<div className="ep-info ep-notice" role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={()=>setNotice("")}><X size={17}/></button></div>}
+        {savingAction&&<div className="evs-saving-status" role="status">Saving changes…</div>}{notice&&<div className="ep-info ep-notice" role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={()=>setNotice("")}><X size={17}/></button></div>}
         {resetResult&&<div className="ep-reset-result" role="status">
           <div><strong>Temporary password for {resetResult.email}</strong><p>Give it to them privately. It is shown only once; they&apos;ll choose a new password when they sign in.</p></div>
           <code>{resetResult.temporaryPassword}</code>
@@ -810,14 +811,14 @@ export default function ElixirPortal(){
               </div>
               <div className="ep-compact-registration-action">
                 {current.role==="platform_admin"?<div className="ep-hint">Monitoring only</div>:data.registrations.some(r=>r.eventId===selected.id&&r.userId===current.id&&(r.status==="going"||r.status==="waitlisted"))?
-                  <><div className="ep-success">{waitlistPosition(selected.id,current.id,data)>0?"Waitlist #"+waitlistPosition(selected.id,current.id,data):"You're going"}</div><Action kind="secondary" onClick={()=>modifyRegistration(selected,true)} disabled={!!canCancel(current,selected,data)}>Cancel RSVP</Action></>:
+                  <><div className="ep-success">{waitlistPosition(selected.id,current.id,data)>0?"Waitlist #"+waitlistPosition(selected.id,current.id,data):"You're going"}</div><Action kind="secondary" onClick={()=>modifyRegistration(selected,true)} disabled={savingAction||!!canCancel(current,selected,data)}>Cancel RSVP</Action></>:
                   ["closed","started","cancelled","draft"].includes(registrationState(selected,data,now))?
                   <div className="ep-registration-closed" role="status"><strong>{registrationLabel(selected,data,now)}</strong><span>{canRegister(current,selected,data)||"Registration is not open."}</span></div>:
-                  <><Action disabled={!!canRegister(current,selected,data)} onClick={()=>modifyRegistration(selected,false)}>{remainingPlaces(selected,data)===0?"Join waitlist":"Attend"}</Action>{canRegister(current,selected,data)&&<p className="ep-hint">{canRegister(current,selected,data)}</p>}</>}
+                  <><Action disabled={savingAction||!!canRegister(current,selected,data)} onClick={()=>modifyRegistration(selected,false)}>{remainingPlaces(selected,data)===0?"Join waitlist":"Attend"}</Action>{canRegister(current,selected,data)&&<p className="ep-hint">{canRegister(current,selected,data)}</p>}</>}
               </div>
               {canManageEvent(selected)&&<div className="ep-compact-registration-manage">
                 <button type="button" className="ep-compact-edit" onClick={()=>{setEditingEvent(selected);goto("eventForm");}}>Edit event</button>
-                {selected.status!=="cancelled"&&<button type="button" className="ep-compact-cancel" onClick={()=>cancelEvent(selected)}>Cancel event</button>}
+                {selected.status!=="cancelled"&&<button type="button" className="ep-compact-cancel" disabled={savingAction} onClick={()=>cancelEvent(selected)}>Cancel event</button>}
               </div>}
               {waitlistedRegistrations(selected.id,data).length>0&&<small className="ep-compact-waitlist">{waitlistedRegistrations(selected.id,data).length} waitlisted</small>}
             </section></aside>
