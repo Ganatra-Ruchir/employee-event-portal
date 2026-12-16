@@ -172,6 +172,12 @@ try{
   const page=await browser.newPage({viewport:{width:390,height:844}});
   await page.goto(base+route);
   await page.waitForLoadState("domcontentloaded");
+  // Initial skeletons intentionally render before hydration. Measure the final public screen.
+  if(route==="/")await page.locator(".landing-hero-main").waitFor({timeout:20000});
+  else if(route==="/apply")await page.locator(".landing-mark").waitFor({timeout:20000});
+  else if(route==="/signup")await page.locator('input[autocomplete="email"]').waitFor({timeout:20000});
+  else if(route==="/login")await page.locator('input[autocomplete="username"]').waitFor({timeout:20000});
+  await page.locator(".evs-skeleton").waitFor({state:"detached"});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),route+": public mobile overflow");
   if(route==="/"||route==="/apply"){
    const colors=await page.evaluate(()=>{
@@ -199,10 +205,30 @@ try{
  for(const route of ["/","/apply"]){
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   await page.goto(base+route);await page.waitForLoadState("domcontentloaded");
+  await page.locator(route==="/" ? ".landing-hero-main" : ".landing-mark").waitFor({timeout:20000});
+  await page.locator(".evs-skeleton").waitFor({state:"detached"});
   await page.screenshot({path:"artifacts/client-ui/public-"+(route==="/"?"landing":"apply")+"-desktop.png",fullPage:false});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),route+": desktop overflow");
   checked++;await page.close();
  }
+ // Hold client chunks so the server-rendered skeleton is observable before hydration.
+ const skeletonPage=await browser.newPage({viewport:{width:390,height:844}});
+ let releaseChunks;const chunkGate=new Promise(resolve=>{releaseChunks=resolve;});
+ await skeletonPage.route("**/_next/static/chunks/**",async route=>{if(route.request().resourceType()==="script")await chunkGate;await route.continue();});
+ try{
+  await skeletonPage.goto(base+"/events",{waitUntil:"commit"});
+  const skeleton=skeletonPage.locator('[data-skeleton="events"]');
+  await skeleton.waitFor({state:"visible"});
+  assert.equal(await skeleton.getAttribute("aria-busy"),"true");
+  assert.equal(await skeleton.locator("button,input,a").count(),0,"Skeleton exposes nonfunctional controls");
+  assert.ok(await skeletonPage.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),"Mobile skeleton overflows");
+  await skeletonPage.emulateMedia({reducedMotion:"reduce"});
+  assert.equal(await skeleton.locator(".evs-bone").first().evaluate(el=>getComputedStyle(el,"::after").animationName),"none");
+  releaseChunks();
+  await skeletonPage.locator('input[autocomplete="username"]').waitFor({timeout:20000});
+  await skeleton.waitFor({state:"detached"});
+  console.log("PASS initial route skeleton, reduced motion, mobile sizing and real content replacement");
+ }finally{releaseChunks();await skeletonPage.close();}
  navigationMs.sort((a,b)=>a-b);
  const p95=navigationMs[Math.floor(.95*(navigationMs.length-1))]||0;
  console.log("Client audit:",JSON.stringify({pages:checked,roles:roles.length,viewports:viewportSizes.map(v=>v.width),navigationSampleCount:navigationMs.length,p50NavigationMs:navigationMs[Math.floor(.5*(navigationMs.length-1))]||0,p95NavigationMs:p95,browserErrors:pageErrors.length}));

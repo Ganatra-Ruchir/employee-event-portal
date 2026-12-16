@@ -15,7 +15,7 @@ export async function fetchV3Workspace<T=unknown>(options:{force?:boolean}={}):P
  if(options.force)cache=null;
  if(cache&&cache.expiresAt>Date.now())return cache.value as T;
  if(pending)return pending as Promise<T>;
- const request=fetch("/api/v3",{cache:"no-store"}).then(async response=>{
+ const request=fetch("/api/v3",{cache:"no-store",signal:AbortSignal.timeout(20000)}).then(async response=>{
   if(!response.ok){
    if(response.status===404)throw new Error("V3 workspace is unavailable");
    const body=await response.json().catch(()=>({}));

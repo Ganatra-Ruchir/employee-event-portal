@@ -10,10 +10,12 @@ import V3ScopedPeople from "@/components/v3-scoped-people";
 import V3PeopleSummary from "@/components/v3-people-summary";
 import {stateMetrics,peopleMetrics} from "@/lib/v3-dashboard";
 import EmployeeDashboard from "@/components/employee-dashboard";
+import {WorkspaceSkeleton,LoadingError} from "@/components/workspace-skeleton";
 type Row=Record<string,string|number|null>;
 type Workspace={level:"root"|"country_admin"|"state_admin"|"employee";scope?:Row|null;countries?:Row[];states?:Row[];branches?:Row[];members?:Row[];attendance?:Row[];attendanceMarks?:{event_id:string;user_id:string;status:string}[];attendanceExtras?:{event_id:string;employee_id:string;phone:string}[];attendanceSubmissions?:{event_id:string}[];contributions?:Row[]};
 const str=(v:unknown)=>String(v??"");
 export default function V3Workspace({user,data,remote,now,onEvent,onBrowse=()=>{},onSave,hash,section="home",showPeopleDirectory=true}:{user:Person;data:PortalData;remote:boolean;now:number;onEvent:(id:string)=>void;onBrowse?:()=>void;onSave:(data:PortalData)=>boolean;hash:(password:string)=>Promise<string>;section?:"home"|"attendance"|"people"|"hierarchy";showPeopleDirectory?:boolean}){
+ const [retry,setRetry]=useState(0);
  const [remoteWorkspace,setWorkspace]=useState<Workspace|null>(null),[issue,setIssue]=useState(""),[success,setSuccess]=useState(""),[busy,setBusy]=useState(false),[credentials,setCredentials]=useState<Row|null>(null);
  const [org,setOrg]=useState(""),[country,setCountry]=useState(""),[state,setState]=useState(""),[branch,setBranch]=useState(""),[name,setName]=useState(""),[email,setEmail]=useState(""),[department,setDepartment]=useState(""),[action,setAction]=useState(""),[countryName,setCountryName]=useState("");
  const [selected,setSelected]=useState(""),[minutes,setMinutes]=useState(""),[contribution,setContribution]=useState("");
@@ -23,7 +25,7 @@ export default function V3Workspace({user,data,remote,now,onEvent,onBrowse=()=>{
   invalidateV3Workspace();
   const result=await fetchV3Workspace<Workspace>();setWorkspace(result);
  }
- useEffect(()=>{if(!remote)return;let active=true;void fetchV3Workspace<Workspace>({force:section==="attendance"}).then(result=>{if(active)setWorkspace(result);}).catch(e=>{if(active)setIssue(e instanceof Error?e.message:"Workspace unavailable");});return()=>{active=false;};},[remote,user.id,section]);
+ useEffect(()=>{if(!remote)return;let active=true;void fetchV3Workspace<Workspace>({force:section==="attendance"}).then(result=>{if(active)setWorkspace(result);}).catch(e=>{if(active)setIssue(e instanceof Error?e.message:"Workspace unavailable");});return()=>{active=false;};},[remote,user.id,section,retry]);
  const workspace:Workspace|null=remote?remoteWorkspace:previewWorkspace(user,data);
  const level=workspace?.level,scope=workspace?.scope;
  const root=level==="root",countryAdmin=level==="country_admin",stateAdmin=level==="state_admin";
@@ -53,7 +55,7 @@ export default function V3Workspace({user,data,remote,now,onEvent,onBrowse=()=>{
   try{if(!remote){const result=await previewAction(user,data,payload,hash);if(!onSave(result.data))throw Error("Unable to save browser data");setCredentials(result.credentials);setSuccess("Saved in this browser only. Other browsers/devices will not recognize this account.");setName("");setEmail("");setDepartment("");setShowComposer(false);return;}const r=await fetch("/api/v3",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const j=await r.json();if(!r.ok)throw Error(j.error||"Unable to save");if(j.temporaryPassword)setCredentials(j);setSuccess("Changes saved.");setName("");setEmail("");setDepartment("");setShowComposer(false);await load();}catch(e){setIssue(e instanceof Error?e.message:"Unable to save");}finally{setBusy(false);}
  }
  if(section==="home"&&user.role!=="employee")return null;
- if(section!=="home"&&!workspace&&!issue)return <section className="ep-panel"><p>Loading workspace…</p></section>;
+ if(!workspace){if(issue)return <LoadingError message={issue} onRetry={()=>{invalidateV3Workspace();setIssue("");setRetry(v=>v+1);}}/>;return <WorkspaceSkeleton kind={section==="home"?"employee":section}/>;}
  if(section==="hierarchy"&&!root&&!countryAdmin)return <section className="ep-panel"><p>Hierarchy settings are not available for this account.</p></section>;
  if((section==="attendance"||section==="people")&&!countryAdmin&&!stateAdmin)return <section className="ep-panel"><p>This workspace is not available for this account.</p></section>;
  if(section==="attendance"&&!remote&&(countryAdmin||stateAdmin))return <EventAttendance user={user} data={data} now={now} onSave={onSave}/>;

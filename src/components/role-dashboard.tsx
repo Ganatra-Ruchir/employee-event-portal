@@ -4,7 +4,8 @@ import {Building2,Users,CalendarDays,Clock3,TicketCheck,CheckCircle2,MapPin,Arro
 import type {Person,PortalData,PortalEvent} from "@/lib/portal-model";
 import {eventAccess,registrationState} from "@/lib/portal-model";
 import {previewWorkspace} from "@/lib/v3-preview";
-import {fetchV3Workspace} from "@/lib/v3-client-cache";
+import {fetchV3Workspace,invalidateV3Workspace} from "@/lib/v3-client-cache";
+import {WorkspaceSkeleton,LoadingError} from "@/components/workspace-skeleton";
 import {eventGoal,SDG_NAMES,SDG_COLORS} from "@/lib/employee-impact";
 import {EventCover} from "@/components/event-discovery";
 import {MiniCalendar} from "@/components/mini-calendar";
@@ -30,9 +31,11 @@ function previewImpact(data:PortalData,events:PortalEvent[],ids:Set<string>,now:
  });
 }
 export default function RoleDashboard({user,data,remote,role,now,onEvent,onNavigate}:{user:Person;data:PortalData;remote:boolean;role:"root"|"country_admin"|"state_admin";now:number;onEvent:(id:string)=>void;onNavigate:(route:Route)=>void}){
+ const [retry,setRetry]=useState(0);
  const [server,setServer]=useState<Workspace|null>(null),[error,setError]=useState("");
- useEffect(()=>{if(!remote)return;let live=true;fetchV3Workspace<Workspace>().then(w=>{if(live)setServer(w);}).catch(()=>{if(live)setError("Scoped analytics unavailable. Try refreshing.");});return()=>{live=false};},[remote,user.id]);
+ useEffect(()=>{if(!remote)return;let live=true;fetchV3Workspace<Workspace>().then(w=>{if(live)setServer(w);}).catch(()=>{if(live)setError("Scoped analytics unavailable. Try refreshing.");});return()=>{live=false};},[remote,user.id,retry]);
  const ws:Workspace|null=remote?server:previewWorkspace(user,data);
+ if(!ws)return error?<LoadingError message={error} onRetry={()=>{invalidateV3Workspace();setError("");setRetry(v=>v+1);}}/>:<WorkspaceSkeleton kind="dashboard"/>;
  const root=role==="root",state=role==="state_admin",scope=ws?.scope,org=data.companies.find(c=>c.id===user.companyId);
  const employees=(ws?.members||[]).filter(m=>m.level==="employee");
  const ids=new Set(employees.map(m=>String(m.user_id)));
