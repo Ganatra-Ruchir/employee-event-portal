@@ -36,7 +36,7 @@ export function previewWorkspace(user:Person,data:PreviewData){
  const {level,scope}=actor;
  if(level==="employee")return {level,scope,contributions:v.contributions.filter(r=>r.user_id===user.id).flatMap(r=>{const e=data.events.find(e=>e.id===r.event_id&&e.companyId===user.companyId&&e.status==="published");return e?[{...r,id:e.id,title:e.title,starts_at:e.startsAt,ends_at:e.endsAt,category:e.category,primary_sdg:e.primarySdg??null,certificate_eligible:v.attendanceMarks?.some(a=>a.eventId===e.id&&a.userId===user.id&&a.status==='present')&&data.registrations.some(a=>a.eventId===e.id&&a.userId===user.id&&a.status==='going')?1:0,volunteer_minutes:r.volunteer_minutes,contribution:r.contribution}]:[];})};
  const visible=(r:Row)=>canManageScope(actor,scopeOf(str(r.organization_id),str(r.country_code||r.code),str(r.state_id||r.id)||null,str(r.branch_id)||null));
- const members=v.members.filter(m=>canManageScope(actor,m)).flatMap(m=>{const u=data.users.find(u=>u.id===m.user_id&&u.companyId===m.organization_id);return u?[{...m,full_name:u.fullName,email:u.email,employee_number:u.employeeNumber||u.id}]:[];});
+ const members=v.members.filter(m=>canManageScope(actor,m)).flatMap(m=>{const u=data.users.find(u=>u.id===m.user_id&&u.companyId===m.organization_id);return u?[{...m,full_name:u.fullName,email:u.email,department:u.department,status:u.status,job_title:u.jobTitle||"",phone:u.phone||"",employee_number:u.employeeNumber||u.id}]:[];});
  const attendance=level==="root"?[]:data.registrations.flatMap(r=>{
   const e=data.events.find(e=>e.id===r.eventId),m=members.find(m=>m.user_id===r.userId&&m.level==="employee");
   if(!e||!m||e.companyId!==m.organization_id||e.status!=="published"||r.status!=="going"||Date.parse(e.endsAt)>Date.now())return [];
@@ -91,7 +91,7 @@ export async function previewAction(user:Person,input:PreviewData,a:Record<strin
   const target=v.branches.find(x=>x.id===branch&&x.state_id===state&&x.organization_id===org&&x.country_code===country);if(!target||!validLocationName(name,160)||v.branches.some(x=>x.id!==branch&&x.state_id===state&&locationKey(x.name)===locationKey(name)))throw Error("Choose a unique branch name");target.name=name;
  }else if(["stateAdminUpdate","stateAdminStatus","stateAdminReset"].includes(action)&&actor.level==="country_admin"){
   const m=v.members.find(m=>m.user_id===str(a.user_id)&&m.level==="state_admin"),u=d.users.find(u=>u.id===m?.user_id);if(!m||!u||!canManageScope(actor,m))throw Error("Account outside your country scope");
-  if(action==="stateAdminUpdate"){if(name.length<2||name.length>100||!approvedWorkEmail(email,company.domains)||d.users.some(x=>x.id!==u.id&&x.email.toLowerCase()===email))throw Error("Enter a unique approved work email and name");u.fullName=name;u.email=email;u.department=str(a.department);}
+  if(action==="stateAdminUpdate"){if(name.length<2||name.length>100||!approvedWorkEmail(email,company.domains)||d.users.some(x=>x.id!==u.id&&x.email.toLowerCase()===email))throw Error("Enter a unique approved work email and name");u.fullName=name;u.email=email;u.department=str(a.department);u.jobTitle=str(a.job_title);u.phone=str(a.phone);}
   else if(action==="stateAdminStatus"){if(a.status!=="active"&&a.status!=="suspended")throw Error("Invalid status");u.status=a.status;}
   else{const password=crypto.randomUUID().replaceAll("-","").slice(0,24);u.password=await hash(password);u.mustChangePassword=true;u.temporaryPasswordConsumedAt=undefined;u.temporaryPasswordExpiresAt=new Date(Date.now()+86400000).toISOString();credentials={employeeId:u.employeeNumber||u.id,email:u.email,temporaryPassword:password,expiresIn:"24 hours"};}
  }else if(action==="assignCountryAdmin"&&actor.level==="root"){
@@ -101,7 +101,7 @@ export async function previewAction(user:Person,input:PreviewData,a:Record<strin
  }else if(action==="provision"){
   const level=a.level==="country_admin"?"country_admin":a.level==="state_admin"?"state_admin":a.level==="employee"?"employee":null;
   if(!level||!canAssign(actor,level,scope)||!hasCountry||(level!=="country_admin"&&!hasState)||(level==="employee"&&branch!==null&&!hasBranch))throw Error("Invalid account scope");
-  if(name.length<2||name.length>100||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||isPersonalDomain(email.split("@")[1])||!company.domains.includes(email.split("@")[1]))throw Error("Enter a name and approved company email");
+  if(name.length<2||name.length>100||!approvedWorkEmail(email,company.domains)||isPersonalDomain(email.split("@")[1]))throw Error("Enter a name and approved company email");
   if(d.users.some(u=>u.email.toLowerCase()===email))throw Error("Email already registered");
   const id="EMP-"+crypto.randomUUID().toUpperCase(),password=crypto.randomUUID().replaceAll("-","").slice(0,24);
   d.users.push({id,fullName:name,email,department:str(a.department),role:level==="country_admin"?"company_admin":"employee",companyId:org,status:"active",verified:true,password:await hash(password),mustChangePassword:true,temporaryPasswordExpiresAt:new Date(Date.now()+86400000).toISOString()});

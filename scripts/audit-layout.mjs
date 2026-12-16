@@ -86,7 +86,7 @@ try{
      assert.ok(await page.locator(".cc-kpi-grid").count()>0,label+": missing location KPIs");
      assert.equal(await page.locator(".cc-location-form").count(),0,label+": setup form shown before Add state");
      assert.equal(await page.getByRole("button",{name:/Generate new temporary password/i}).count(),0,label+": unwanted reset action");
-     if(viewport.width===1440){await page.getByRole("button",{name:/Add state/i}).first().click();assert.equal(await page.locator(".cc-location-form").count(),1,label+": Add state did not open form");}
+     if(viewport.width===1440){await page.getByRole("button",{name:/Add state/i}).first().click();assert.equal(await page.locator(".cc-location-form").count(),1,label+": Add state did not open form");assert.equal(await page.locator(".cc-location-form").getByLabel("Work email").count(),0,label+": account fields must not appear during state creation");await page.locator(".cc-location-form").getByLabel("State name").fill("CI Browser State");await page.locator(".cc-location-form").getByRole("button",{name:"Create state",exact:true}).click();await page.locator(".evs-hierarchy-next").waitFor();await page.locator(".evs-hierarchy-next").getByRole("button",{name:"Create state admin",exact:true}).click();await page.locator(".cc-location-form").getByLabel("Work email").waitFor();assert.match(await page.locator(".cc-location-form").innerText(),/Approved:/);await page.locator(".cc-location-form").getByRole("button",{name:"Cancel",exact:true}).click();assert.equal(await page.locator(".cc-location-form").count(),0);}
     }
     if(route==="people"&&(email.startsWith("country")||email.startsWith("state"))){
      assert.ok(await page.locator(".cc-kpi-grid").count()>0,label+": People summary missing");
