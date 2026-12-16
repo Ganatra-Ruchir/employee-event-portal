@@ -7,6 +7,7 @@ import PublicLanding from "@/components/public-landing";
 import {SDG_NAMES,eventGoal} from "@/lib/employee-impact";
 import {previewActor} from "@/lib/v3-preview";
 import {navigationForLevel} from "@/lib/v3-navigation";
+import {portalPath,eventPath,resolvePortalLocation,needsPortalLogin} from "@/lib/portal-routing";
 import {invalidateV3Workspace,fetchV3Workspace} from "@/lib/v3-client-cache";
 import {fetchPortalSnapshot,invalidatePortalSnapshot} from "@/lib/portal-client-cache";
 import {createDemoData,DEMO_DATA_VERSION} from "@/lib/demo-data";
@@ -289,7 +290,7 @@ export default function ElixirPortal(){
   const [directorySearch,setDirectorySearch]=useState("");
   const [,setSignedOut]=useState(false);
   const [showAuth,setShowAuth]=useState(false);
-  useEffect(()=>{void Promise.resolve().then(()=>{if(new URLSearchParams(window.location.search).get("auth")==="login")setShowAuth(true);});},[]);
+  useEffect(()=>{void Promise.resolve().then(()=>{if(needsPortalLogin(window.location.pathname,window.location.search))setShowAuth(true);});},[]);
   const [showAttendees,setShowAttendees]=useState(false);
   const [accountMenuOpen,setAccountMenuOpen]=useState(false);
   const accountMenuRef=useRef<HTMLDivElement>(null);
@@ -406,8 +407,9 @@ export default function ElixirPortal(){
   const remoteAction=async(action:string,args:Record<string,unknown>={},success="Saved")=>{
     const result=await remoteRequest(action,args);
     if(result.error){setNotice(result.error);return false;}
+    invalidateV3Workspace();
     if(result.data)setData(result.data);
-    else await remoteRefresh();
+    else if(!await remoteRefresh()){setNotice("Saved, but unable to refresh the workspace. Refresh to view the latest data.");return false;}
     if(result.accessLevel)setRemoteRole(result.accessLevel);
     if(result.accessStateId!==undefined)setRemoteStateId(result.accessStateId||null);
     if(result.accessCountryCode!==undefined)setRemoteCountryCode(result.accessCountryCode||null);
@@ -451,37 +453,38 @@ export default function ElixirPortal(){
   const dailyNav:View[]=roleNavigation.daily;
   const settingsNav:View[]=roleNavigation.settings;
   const nav=[...dailyNav,...settingsNav];
+  const restoredRouteKey=useRef("");
+  const navKey=nav.join(",");
   useEffect(()=>{
-    if(!ready||!current)return;
+    if(!ready||!current){restoredRouteKey.current="";return;}
     const restore=()=>{
-      const slug=window.location.pathname.split("/").filter(Boolean)[0]||"";
-      if(slug==="registrations"){window.history.replaceState(null,"","/overview");setView("home");return;}
-      const eventId=new URLSearchParams(window.location.search).get("event");
-      if(eventId){const target=data.events.find(e=>e.id===eventId);if(target&&eventAccess(current,target,data)){setSelectedEvent(eventId);setView("event");return;}}
-      const routes:Record<string,View>={overview:"home",events:"events",people:"people",companies:"companies",invitations:"invitations",accounts:"users",profile:"profile",attendance:"attendance",hierarchy:"hierarchy"};
-      const requested=routes[slug];
-      if(requested&&(nav.includes(requested)||requested==="profile"))setView(requested);
-      else setView("home");
+      const target=resolvePortalLocation(window.location.pathname,window.location.search,nav,id=>{
+        const event=data.events.find(e=>e.id===id);
+        return !!event&&eventAccess(current,event,data)&&(effectiveLevel!=="employee"||event.status==="published");
+      });
+      if(window.location.pathname+window.location.search!==target.path)window.history.replaceState(null,"",target.path);
+      setSelectedEvent(target.eventId);setView(target.view);setNotice("");setShowAttendees(false);setAccountMenuOpen(false);setMenu(false);
+      if(target.view==="profile")setProfileMode("view");
     };
-    restore();window.addEventListener("popstate",restore);return ()=>window.removeEventListener("popstate",restore);
-  },[ready,current?.id,nav.join(",")]);
+    const key=current.id+":"+navKey;
+    if(restoredRouteKey.current!==key){restoredRouteKey.current=key;restore();}
+    window.addEventListener("popstate",restore);return ()=>window.removeEventListener("popstate",restore);
+  },[ready,current,data,navKey,effectiveLevel]);
   const goto=(v:View)=>{
     if(v==="profile")setProfileMode("view");
-    setView(v);setNotice("");setAccountMenuOpen(false);setShowAttendees(false);
-    if(typeof window!=="undefined"&&v!=="event"&&v!=="eventForm"&&v!=="companyForm"){
-      const slug=v==="home"?"overview":v==="users"?"accounts":v;
-      if(window.location.pathname!=="/"+slug)window.history.pushState(null,"","/"+slug);
+    if(v!=="event"&&v!=="eventForm"&&v!=="companyForm"){
+      if(!nav.includes(v)&&v!=="profile")v="home";
+      const path=portalPath(v);
+      if(window.location.pathname+window.location.search!==path)window.history.pushState(null,"",path);
+      setSelectedEvent(null);
     }
-    setMenu(false);setDirectorySearch("");
-    if(v!=="event"&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).has("event")){
-      window.history.replaceState(null,"",window.location.pathname);
-    }
-    // A new page starts at the top, not wherever the previous page was scrolled to.
-    if(typeof window!=="undefined")window.scrollTo({top:0});
+    setView(v);setNotice("");setAccountMenuOpen(false);setShowAttendees(false);setMenu(false);setDirectorySearch("");
+    window.scrollTo({top:0});
   };
   const openEvent=(id:string)=>{
-    setSelectedEvent(id);goto("event");setShowAttendees(false);
-    window.history.pushState(null,"","/events?event="+encodeURIComponent(id));
+    setSelectedEvent(id);goto("event");
+    const path=eventPath(id);
+    if(window.location.pathname+window.location.search!==path)window.history.pushState(null,"",path);
   };
 
   async function login(email:string,password:string):Promise<string|null>{
@@ -493,7 +496,7 @@ export default function ElixirPortal(){
       // The login response already carries the portal data; only fall back to a second request if it doesn't.
       if(result.data&&result.currentId){setData(result.data);setRemoteRole(result.accessLevel||null);setRemoteStateId(result.accessStateId||null);setRemoteCountryCode(result.accessCountryCode||null);setSession(result.currentId);setNow(Date.now());}
       else if(!await remoteRefresh())return "Signed in, but could not load your account. Refresh the page.";
-      setSignedOut(false);setShowAuth(false);setView("home");window.history.replaceState(null,"","/overview");return null;
+      setSignedOut(false);setShowAuth(false);return null;
     }
     const loginId=email.toLowerCase().trim();
     const u=data.users.find(x=>x.email.toLowerCase()===loginId||x.id.toLowerCase()===loginId||x.employeeNumber?.toLowerCase()===loginId);
@@ -506,10 +509,6 @@ export default function ElixirPortal(){
     if(u.mustChangePassword&&u.temporaryPasswordConsumedAt)return "Temporary password already used. Ask your administrator to generate a new one.";
     if(u.mustChangePassword&&u.employeeNumber&&!save({...data,users:data.users.map(p=>p.id===u.id?{...p,temporaryPasswordConsumedAt:new Date().toISOString()}:p)}))return "Unable to save your first sign-in.";
     setSession(u.id);setSignedOut(false);setShowAuth(false);setNow(Date.now());try{localStorage.setItem(SESSION,u.id);}catch{}
-    const requested=new URLSearchParams(window.location.search).get("event");
-    const target=data.events.find(e=>e.id===requested);
-    if(target&&eventAccess(u,target,data)){setSelectedEvent(target.id);setView("event");}
-    else{setView("home");if(requested)window.history.replaceState(null,"",window.location.pathname);}
     return null;
   }
   async function signup(name:string,email:string,dept:string,password:string):Promise<string|null>{
@@ -541,7 +540,7 @@ export default function ElixirPortal(){
   }
   async function logout(){
     // Wait for the server to revoke the session; otherwise a quick refresh signs the user straight back in.
-    if(remote)await remoteRequest("logout");
+    if(remote){const result=await remoteRequest("logout");if(result.error){setNotice(result.error);return;}}
     invalidateV3Workspace();setRemoteRole(null);setRemoteStateId(null);setRemoteCountryCode(null);setSession(null);setSignedOut(false);setShowAuth(false);setResetResult(null);try{localStorage.removeItem(SESSION);}catch{}setView("home");window.history.replaceState(null,"","/");
   }
 
@@ -778,7 +777,7 @@ export default function ElixirPortal(){
           <code>{resetResult.temporaryPassword}</code>
           <div className="ep-reset-actions"><button type="button" onClick={()=>{void navigator.clipboard.writeText(resetResult.temporaryPassword).then(()=>setNotice("Temporary password copied."),()=>setNotice("Copy the password by selecting it."));}}>Copy</button><button type="button" onClick={()=>setResetResult(null)}>Done</button></div>
         </div>}
-        {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>goto("events")}/>}
+        {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>{if(selectedEvent&&new URLSearchParams(window.location.search).get("event")===selectedEvent)goto("event");else goto("events");}}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
         {(view==="home"&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"?view:"home"}/> }
         {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}

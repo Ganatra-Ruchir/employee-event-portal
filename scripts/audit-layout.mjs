@@ -101,6 +101,26 @@ try{
      await page.locator(".ep-back").click();
      await page.locator('.ep-top-navigation button[data-view="events"][aria-current="page"]').waitFor();
     }
+    if(route==="events"&&viewport.width===1440){
+     const search=page.getByRole("searchbox",{name:"Search events",exact:true});
+     await search.fill("__no_matching_event__");await page.getByRole("heading",{name:"No matching events"}).waitFor();await search.fill("");
+     const filters=page.getByRole("button",{name:"Filters",exact:true});await filters.click();await page.locator(".emw-filters").waitFor();await filters.click();
+     const cards=page.locator(".emw-grid .ed-tile");
+     if(await cards.count()){
+      const card=cards.first();await card.hover();await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector(".emw-grid .ed-tile:hover .ed-tile-hover")||document.querySelector(".emw-grid .ed-tile .ed-tile-hover")).opacity)>.9);
+      await card.click();await page.waitForURL("**/events?event=*");await page.locator(".event-quick-actions").waitFor();
+      const detail=page.url();
+      const download=page.waitForEvent("download");await page.getByRole("button",{name:/Download calendar/}).click();assert.ok((await download).suggestedFilename().endsWith(".ics"));
+      assert.match(await page.getByRole("link",{name:/Google Calendar/}).getAttribute("href"),/^https:\/\/calendar\.google\.com\//);
+      await page.reload();await page.locator(".event-quick-actions").waitFor();assert.equal(page.url(),detail);
+      await page.getByRole("button",{name:"Back to events",exact:true}).click();await page.locator(".emw-grid").waitFor();assert.equal(new URL(page.url()).search,"");
+      await page.goBack();await page.locator(".event-quick-actions").waitFor();assert.equal(page.url(),detail);
+      await page.goForward();await page.locator(".emw-grid").waitFor();
+      await page.locator(".emw-grid .ed-tile").first().focus();assert.ok(await page.locator(".emw-grid .ed-tile").first().evaluate(el=>getComputedStyle(el).outlineStyle!=="none"));
+      console.log("PASS event hover, details, calendar export, reload, back/forward, keyboard focus",email);
+     }
+    }
+    if(route==="attendance"&&viewport.width===1440){const cards=page.locator(".att-visual-card");if(await cards.count()){await cards.first().click();await page.locator(".cc-att-table").waitFor();await page.getByRole("button",{name:/Back to attendance/}).click();await page.locator(".att-visual-grid").waitFor();console.log("PASS attendance card and back",email);}}
     checked++;console.log("PASS",label);
    }
    if(viewport.width===1440&&email.startsWith("country")){
@@ -128,6 +148,7 @@ try{
     await page.waitForURL("**/overview");
     await page.locator('.ep-top-navigation button[data-view="home"][aria-current="page"]').waitFor();
     console.log("PASS profile menu and legacy registration redirect",email);
+    if(email.startsWith("employee")){await page.goto(base+"/attendance");await page.waitForURL("**/overview");await page.locator(".cc-impact-grid").waitFor();console.log("PASS unauthorized page redirect",email);}
    }
    assert.deepEqual(errors,[],email+": browser errors");
    pageErrors.push(...errors);
