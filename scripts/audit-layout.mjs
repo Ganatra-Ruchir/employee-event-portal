@@ -47,6 +47,7 @@ try{
      return {vw:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,left:box.left,right:box.right,navRight:n.right,padL:parseFloat(style.paddingLeft),padR:parseFloat(style.paddingRight),maxWidth:style.maxWidth,overflow:[...main.querySelectorAll(".ep-field input,.ep-field select,.ep-field textarea")].filter(el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().right>box.right+2).length};
     });
     const label=email+" "+route+" "+viewport.width;
+    if(route==="attendance"){await page.locator(".att-visual-grid").waitFor();assert.equal(await page.locator(".cc-att-event").count(),0,label+": old attendance rows");const cards=page.locator(".att-visual-card");if(await cards.count())assert.ok(await cards.first().locator(".ed-cover").count(),label+": attendance image missing");}
     assert.ok(Math.abs(dimensions.left-(dimensions.vw-dimensions.right))<=2,label+": content not centered "+JSON.stringify(dimensions));
     assert.ok(dimensions.right-dimensions.left>=dimensions.vw-2,label+": unused workspace width "+JSON.stringify(dimensions));
     assert.equal(dimensions.maxWidth,"none",label+": unexpected workspace cap");
