@@ -1,0 +1,2 @@
+import type {MetadataRoute} from "next";
+export default function manifest():MetadataRoute.Manifest{return {id:"/",name:"Employee Volunteer System",short_name:"EVS",description:"Manage and discover corporate volunteering opportunities.",start_url:"/",scope:"/",display:"standalone",background_color:"#f7f9f6",theme_color:"#286232",icons:[{src:"/app-icons/192",sizes:"192x192",type:"image/png",purpose:"any"},{src:"/app-icons/512",sizes:"512x512",type:"image/png",purpose:"any"},{src:"/app-icons/512",sizes:"512x512",type:"image/png",purpose:"maskable"}]};}
