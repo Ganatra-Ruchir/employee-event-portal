@@ -37,7 +37,7 @@ try{
     if(route==="people"||route==="hierarchy"||(route==="overview"&&email.startsWith("state"))){
      await page.locator(".cc-kpi-grid").first().waitFor({timeout:20000});
     }
-    if(route==="achievements"){await page.locator(".evb-page").waitFor();assert.equal(await page.locator(".evb-grid").count(),2);await page.getByRole("button",{name:"Locked",exact:true}).click();assert.equal(await page.locator(".evb-tile.earned").count(),0);await page.getByRole("button",{name:"All badges",exact:true}).click();assert.equal(await page.locator(".evb-tile").count(),14);}
+    if(route==="achievements"){await page.locator(".evb-page").waitFor();assert.equal(await page.locator(".evb-grid").count(),3);await page.getByRole("button",{name:"Locked",exact:true}).click();assert.equal(await page.locator(".evb-tile.earned").count(),0);await page.getByRole("button",{name:"All badges",exact:true}).click();assert.equal(await page.locator(".evb-tile").count(),32);await page.getByRole("combobox",{name:"Filter cause badges"}).selectOption("Environment");assert.equal(await page.locator(".evb-cause-grid .evb-tile").count(),3);assert.equal(await page.locator(".evb-cause-grid .evb-illustration").count(),3);await page.getByRole("combobox",{name:"Filter cause badges"}).selectOption("all");}
     if(route==="overview"&&email.startsWith("employee"))await page.locator(".cc-impact-grid").waitFor({timeout:20000});
     if(route==="overview"&&!email.startsWith("employee"))await page.locator(".ard-root").waitFor({timeout:20000});
     navigationMs.push(Date.now()-navigationStart);
