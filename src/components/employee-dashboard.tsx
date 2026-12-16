@@ -21,7 +21,8 @@ export default function EmployeeDashboard({user,data,verified,available,now,onEv
  const registered=new Set(data.registrations.filter(r=>r.userId===user.id&&r.status==="going").map(r=>r.eventId));
  const companyEvents=data.events.filter(e=>e.companyId===user.companyId&&e.status==="published");
  const upcoming=companyEvents.filter(e=>Date.parse(e.startsAt)>now).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt));
- const next=upcoming.filter(e=>registered.has(e.id)),suggested=upcoming.filter(e=>!registered.has(e.id)&&registrationState(e,data,now)==="open").filter(e=>!query||[e.title,e.category,e.location].join(" ").toLowerCase().includes(query.toLowerCase())).slice(0,3);
+ const interests=new Set(companyEvents.filter(e=>registered.has(e.id)).map(e=>e.category));
+ const next=upcoming.filter(e=>registered.has(e.id)),suggested=upcoming.filter(e=>!registered.has(e.id)&&registrationState(e,data,now)==="open").filter(e=>!query||[e.title,e.category,e.location].join(" ").toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(interests.has(b.category))-Number(interests.has(a.category))||Date.parse(a.startsAt)-Date.parse(b.startsAt)).slice(0,3);
  const byId=new Map(companyEvents.map(e=>[e.id,e]));
  const impact=employeeImpact(data,user.id,user.companyId,verified,now),hours=verified.reduce((s,r)=>s+Number(r.volunteer_minutes||0),0)/60;
  const currentDate=new Date(now),quarterStart=new Date(currentDate.getFullYear(),Math.floor(currentDate.getMonth()/3)*3,1).getTime(),quarterHours=verified.filter(r=>Date.parse(String(r.starts_at))>=quarterStart&&Date.parse(String(r.starts_at))<=now).reduce((s,r)=>s+Number(r.volunteer_minutes||0),0)/60;

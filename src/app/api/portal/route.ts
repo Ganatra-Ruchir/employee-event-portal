@@ -1,3 +1,4 @@
+import {makeRecurringDrafts} from "@/lib/recurring-events";
 import {sameOrigin} from "@/lib/http";
 import {sendOnboardingEmail} from "@/lib/auth/onboarding-email";
 import {NextRequest,NextResponse} from "next/server";
@@ -333,6 +334,21 @@ export async function POST(req:NextRequest){
      await pool.query("UPDATE users SET verified=true WHERE id=$1",[id]);
    }else await pool.query("UPDATE users SET status=CASE WHEN status='active' THEN 'suspended' ELSE 'active' END WHERE id=$1",[id]);
    await logAudit(pool,user,action==="approveUser"?"user.approve":"user.status",id,target.organization_id);
+   return getSnapshot(user);
+  }
+  if(action==="recurringDrafts"){
+   const id=text(args.eventId,120),found=(await pool.query("SELECT organization_id,created_by,payload FROM events WHERE id=$1",[id])).rows[0];
+   if(!found||found.organization_id!==user.companyId)return denied();
+   const source=found.payload as PortalEvent;
+   const companyAdmin=requireCompanyAdmin(user,source.companyId),state=companyAdmin?null:await eventEditorState(user,source.companyId),country=await eventEditorCountry(user,source.companyId);
+   if(!companyAdmin&&!state||process.env.PORTAL_V3_ENABLED==="true"&&!country||state&&source.stateId!==state||country&&source.countryCode&&source.countryCode!==country||country&&!source.countryCode&&!source.stateId&&found.created_by!==user.id)return denied();
+   if(source.stateId&&!(await pool.query("SELECT 1 FROM v3_states WHERE id=$1 AND organization_id=$2 AND ($3::text IS NULL OR country_code=$3)",[source.stateId,user.companyId,country])).rowCount)return denied();
+   let drafts:PortalEvent[];try{drafts=makeRecurringDrafts({...source,countryCode:country||source.countryCode||undefined},{count:Number(args.count),intervalDays:Number(args.intervalDays),firstStart:text(args.firstStart,40),createdBy:user.id,contactEmail:user.email,id:()=>makeToken()});}catch(e){return error(e instanceof Error?e.message:"Invalid recurring event");}
+   for(const e of drafts){const issue=validateEvent(e,{companies:[],users:[],events:[],registrations:[],invitations:[]});if(issue)return error(issue);}
+   const client=await pool.connect();try{await client.query("BEGIN");
+    for(const e of drafts){await client.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,waitlist_enabled,payload) VALUES($1,$2,$3,$4,'draft',$5,$6,$7,$8,$9::jsonb)",[e.id,user.companyId,user.id,e.title,e.startsAt,e.endsAt,e.capacity,e.waitlistEnabled!==false,jsonPayload(e)]);await logAudit(client,user,"event.recurring_draft",e.id);}
+    await client.query("COMMIT");
+   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
    return getSnapshot(user);
   }
   if(action==="saveEvent"){
