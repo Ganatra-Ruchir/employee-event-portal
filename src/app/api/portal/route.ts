@@ -84,7 +84,8 @@ export async function POST(req:NextRequest){
    if(!email||!password||password.length>256)return error("Invalid email or password",401);
    const found=await pool.query("SELECT u.*,o.status AS org_status FROM users u LEFT JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1"+(process.env.PORTAL_V3_ENABLED==="true"?" OR (lower(u.id)=$1 AND u.id LIKE 'EMP-%')":""),[email]);
    const u=found.rows[0];
-   if(!u||u.status!=="active"||(u.organization_id&&u.org_status!=="active")||!u.verified||(u.must_change_password&&u.v3_temporary_password_expires_at&&new Date(u.v3_temporary_password_expires_at)<=new Date())||(u.locked_until&&new Date(u.locked_until)>new Date())||!await passwordValid(password,u.password_hash)){
+   if(u&&u.status==="active"&&!u.verified&&(!u.locked_until||new Date(u.locked_until)<=new Date())&&await passwordValid(password,u.password_hash))return error("Your account is awaiting platform administrator approval",403);
+    if(!u||u.status!=="active"||(u.organization_id&&u.org_status!=="active")||!u.verified||(u.must_change_password&&u.v3_temporary_password_expires_at&&new Date(u.v3_temporary_password_expires_at)<=new Date())||(u.locked_until&&new Date(u.locked_until)>new Date())||!await passwordValid(password,u.password_hash)){
     if(u)await pool.query("UPDATE users SET failed_attempts=failed_attempts+1,locked_until=CASE WHEN failed_attempts>=7 THEN now()+interval '15 minutes' ELSE locked_until END WHERE id=$1",[u.id]);
     return error("Invalid credentials, unverified account or account temporarily locked",401);
    }
@@ -95,7 +96,7 @@ export async function POST(req:NextRequest){
    res.cookies.set(COOKIE,token,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/",maxAge:604800});
    return res;
   }
-  if(action==="signup")return error("Use email OTP signup to verify your company email address",409);
+  if(action==="signup")return error("Submit your account request on the signup page",409);
   const user=await getSession(req.cookies.get(COOKIE)?.value);
   if(!user||!user.verified)return error("Sign in required",401);
   if(action==="logout"){
@@ -181,8 +182,8 @@ export async function POST(req:NextRequest){
    if(name.length<2||name.length>100||!validWorkEmail(email)||department.length>100||jobTitle.length>100||phone.length>25||phone&&!/^\+?[0-9 ()-]{7,25}$/.test(phone))return error("Check name, work email, department, job title and phone");
    const client=await pool.connect();try{
     await client.query("BEGIN");
-    const target=(await client.query("SELECT id,organization_id,email,role FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
-    if(!target||target.role==="platform_admin"||!target.organization_id){await client.query("ROLLBACK");return denied();}
+    const target=(await client.query("SELECT id,organization_id,email,role,verified FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
+    if(!target||!target.verified||target.role==="platform_admin"||!target.organization_id){await client.query("ROLLBACK");return denied();}
     if(!(await client.query("SELECT 1 FROM organization_domains WHERE organization_id=$1 AND domain=$2",[target.organization_id,email.split("@")[1]])).rowCount){await client.query("ROLLBACK");return error("Use an approved company email domain",403);}
     await client.query("UPDATE users SET full_name=$1,email=$2,department=$3,job_title=$4,phone=$5 WHERE id=$6",[name,email,department,jobTitle,phone,id]);
     if(email!==target.email)await client.query("DELETE FROM sessions WHERE user_id=$1",[id]);
@@ -255,8 +256,8 @@ export async function POST(req:NextRequest){
    // There is no email service, so "forgot password" is handled by an administrator:
    // company admins reset their own employees, platform admins reset anyone except other platform admins.
    const id=text(args.userId,120);
-   const target=(await pool.query("SELECT id,email,role,organization_id,status FROM users WHERE id=$1",[id])).rows[0];
-   const allowed=target&&target.id!==user.id&&target.role!=="platform_admin"&&target.status==="active"&&
+   const target=(await pool.query("SELECT id,email,role,organization_id,status,verified FROM users WHERE id=$1",[id])).rows[0];
+   const allowed=target&&target.id!==user.id&&target.role!=="platform_admin"&&target.verified===true&&target.status==="active"&&
     (requireAdmin(user)||(user.role==="company_admin"&&target.role==="employee"&&target.organization_id===user.companyId));
    if(!allowed)return denied();
    const temporaryPassword=makeToken().slice(0,22);
@@ -343,18 +344,51 @@ export async function POST(req:NextRequest){
    await logAudit(pool,user,"membership.role",id,target.organization_id);
    return getSnapshot(user);
   }
-  if(action==="userStatus"||action==="approveUser"){
-   if(action==="approveUser"&&process.env.PORTAL_V3_ENABLED==="true"&&!requireAdmin(user))return denied();
-   const id=text(args.userId,120);
-   const target=(await pool.query("SELECT id,role,organization_id,verified FROM users WHERE id=$1",[id])).rows[0];
-   if(!target||target.role==="platform_admin"||!(requireAdmin(user)||(action==="approveUser"&&requireCompanyAdmin(user,target.organization_id))))return denied();
-   if(action==="approveUser"){
-     await pool.query("UPDATE users SET verified=true WHERE id=$1",[id]);
-   }else{const status=args.status;if(status!=="active"&&status!=="suspended")return error("Choose active or suspended status");const client=await pool.connect();try{await client.query("BEGIN");await client.query("UPDATE users SET status=$1 WHERE id=$2",[status,id]);if(status==="suspended")await client.query("DELETE FROM sessions WHERE user_id=$1",[id]);await logAudit(client,user,"user.status",id,target.organization_id);await client.query("COMMIT");}catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}}
-   if(action==="approveUser")await logAudit(pool,user,"user.approve",id,target.organization_id);
-   return getSnapshot(user);
-  }
-  if(action==="recurringDrafts"){
+  if(action==="approveUser"||action==="rejectUser"){
+    if(!requireAdmin(user))return denied();
+    const id=text(args.userId,120),reference=text(args.reference,40).toUpperCase();
+    const client=await pool.connect();
+    try{
+     await client.query("BEGIN");
+     const target=(await client.query("SELECT id,email,role,organization_id,verified,status,approval_reference_hash,requested_invitation_id FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
+     if(!target||target.role!=="employee"||target.verified||!target.organization_id){await client.query("ROLLBACK");return error("No pending account request found",409);}
+     if(action==="rejectUser"){
+      await client.query("DELETE FROM users WHERE id=$1 AND verified=false",[id]);
+      await logAudit(client,user,"user.request_rejected",id,target.organization_id);
+     }else{
+      if(target.status!=="active"||!target.approval_reference_hash||!/^[0-9A-F]{18}$/.test(reference)||hashToken(reference)!==target.approval_reference_hash){await client.query("ROLLBACK");return error("Confirm the requester’s identity and enter their matching request reference. Old requests must be rejected and resubmitted.",403);}
+      const org=(await client.query("SELECT o.id FROM organizations o JOIN organization_domains d ON d.organization_id=o.id WHERE o.id=$1 AND o.status='active' AND d.domain=$2 FOR SHARE OF o,d",[target.organization_id,target.email.split("@")[1]])).rows[0];
+      if(!org){await client.query("ROLLBACK");return error("The company or work email domain is no longer active",409);}
+      if(target.requested_invitation_id){
+       const invite=(await client.query("SELECT id,manager_name,country_code FROM invitations WHERE id=$1 AND email=$2 AND organization_id=$3 AND accepted=false AND manager_name IS NOT NULL FOR UPDATE",[target.requested_invitation_id,target.email,target.organization_id])).rows[0];
+       if(!invite){await client.query("ROLLBACK");return error("Manager invitation was revoked or changed. Reject this request and create a new invitation.",409);}
+       if(process.env.PORTAL_V3_ENABLED==="true"){
+        const country=await client.query("SELECT 1 FROM v3_countries WHERE organization_id=$1 AND code=$2 FOR SHARE",[target.organization_id,invite.country_code]);
+        if(!country.rowCount){await client.query("ROLLBACK");return error("The assigned country no longer exists",409);}
+        await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,level) VALUES($1,$2,$3,'country_admin')",[id,target.organization_id,invite.country_code]);
+       }
+       await client.query("UPDATE users SET role='company_admin',full_name=$2,department='Management' WHERE id=$1",[id,invite.manager_name]);
+       await client.query("UPDATE invitations SET accepted=true WHERE id=$1",[invite.id]);
+      }
+      await client.query("UPDATE users SET verified=true,approval_reference_hash=NULL,requested_invitation_id=NULL,failed_attempts=0,locked_until=NULL WHERE id=$1",[id]);
+      await logAudit(client,user,"user.request_approved",id,target.organization_id);
+     }
+     await client.query("COMMIT");
+    }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
+    return getSnapshot(user);
+   }
+   if(action==="userStatus"){
+    if(!requireAdmin(user))return denied();
+    const id=text(args.userId,120),status=args.status;
+    if(status!=="active"&&status!=="suspended")return error("Choose active or suspended status");
+    const client=await pool.connect();
+    try{await client.query("BEGIN");const target=(await client.query("SELECT id,role,organization_id,verified FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
+     if(!target||target.role==="platform_admin"||!target.verified){await client.query("ROLLBACK");return denied();}
+     await client.query("UPDATE users SET status=$1 WHERE id=$2",[status,id]);if(status==="suspended")await client.query("DELETE FROM sessions WHERE user_id=$1",[id]);await logAudit(client,user,"user.status",id,target.organization_id);await client.query("COMMIT");
+    }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
+    return getSnapshot(user);
+   }
+   if(action==="recurringDrafts"){
    const id=text(args.eventId,120),found=(await pool.query("SELECT organization_id,created_by,payload FROM events WHERE id=$1",[id])).rows[0];
    if(!found||found.organization_id!==user.companyId)return denied();
    const source=found.payload as PortalEvent;

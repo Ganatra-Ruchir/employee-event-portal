@@ -14,18 +14,15 @@ async function write(path,body,token){return api(path,{method:"POST",headers:{"C
 try{
  await db.connect();
  await db.query("INSERT INTO evs_root_signup(allowed_email) VALUES('owner-ci@example.org')");
- const ownerPreflight=await api("/api/portal/register?email=owner-ci%40example.org");
- assert.equal(ownerPreflight.status,200);assert.equal(ownerPreflight.body.rootSetup,true);
- assert.equal((await api("/api/portal/register?email=stranger%40example.org")).status,403);
- assert.equal((await write("/api/portal/register",{email:"stranger@example.org",name:"Stranger CI",password:"Test-only-password123"})).status,403);
- const noIdentity=await write("/api/portal/register",{email:"owner-ci@example.org",name:"Owner CI",password:"Test-only-password123"});
- assert.ok([403,503].includes(noIdentity.status),"Never create root without a verified Neon identity");
- assert.equal((await db.query("SELECT count(*)::int AS n FROM users")).rows[0].n,0);
- await db.query("UPDATE evs_root_signup SET claimed_at=now()");
- assert.equal((await api("/api/portal/register?email=owner-ci%40example.org")).status,403,"Consumed gate cannot reopen even without a root user");
- await db.query("DELETE FROM evs_root_signup");
- console.log("PASS authorized first signup preflight, unverified rejection and permanent gate closure");
- await db.query("INSERT INTO organizations(id,name) VALUES($1,'CI Event Company')",[org]);
+  assert.equal((await api("/api/portal/register?email=owner-ci%40example.org")).status,403);
+  assert.equal((await write("/api/portal/register",{email:"owner-ci@example.org",name:"Owner CI",password:"Test-only-password123"})).status,403);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM users")).rows[0].n,0);
+  assert.equal((await api("/api/auth/get-session")).status,410);
+  await db.query("UPDATE evs_root_signup SET claimed_at=now()");
+  assert.equal((await api("/api/portal/register?email=owner-ci%40example.org")).status,403);
+  await db.query("DELETE FROM evs_root_signup");
+  console.log("PASS no public root signup and email auth disabled");
+  await db.query("INSERT INTO organizations(id,name) VALUES($1,'CI Event Company')",[org]);
  await db.query("INSERT INTO organization_domains(domain,organization_id) VALUES('ci-company.example',$1)",[org]);
  await db.query("INSERT INTO users(id,full_name,email,password_hash,role,verified) VALUES($1,'Platform CI Root','ci-root@example.org','test-hash','platform_admin',true)",[root]);
  for(const [id,name,role] of [[manager,"Country Manager","company_admin"],[employee,"Registered CI Employee","employee"],[extra,"Extra CI Employee","employee"]]){
@@ -39,26 +36,35 @@ try{
  await db.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,payload) VALUES($1,$2,$3,'CI Completed Volunteer Event','published',now()-interval '2 hours',now()-interval '1 hour',50,'{}'::jsonb)",[event,org,manager]);
  await db.query("INSERT INTO registrations(id,event_id,user_id,status) VALUES($1,$2,$3,'going')",[uuid(),event,employee]);
  for(const [id,token] of [[root,tokenRoot],[manager,tokenManager]])await db.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash("sha256").update(token).digest("hex"),id]);
-  // Free, OTP-bound manager invitation; no external email provider required.
+  // Root-approved manager registration; no external email provider required.
   const invitedEmail="invited-manager@ci-company.example";
   const inviteArgs={email:invitedEmail,name:"Invited Manager",companyId:org,countryCode:"IN"};
-  assert.equal((await write("/api/portal",{action:"invite",args:inviteArgs},tokenManager)).status,403,"Only platform admins invite managers");
+  assert.equal((await write("/api/portal",{action:"invite",args:inviteArgs},tokenManager)).status,403);
   const invitation=await write("/api/portal",{action:"invite",args:inviteArgs},tokenRoot);
   assert.equal(invitation.status,200,JSON.stringify(invitation.body));
   assert.equal(invitation.body.emailed,false);
-  assert.equal((await db.query("SELECT count(*)::int AS n FROM users WHERE email=$1",[invitedEmail])).rows[0].n,0,"No manager until OTP");
-  const pending=(await db.query("SELECT id,manager_name,country_code,accepted FROM invitations WHERE email=$1",[invitedEmail])).rows[0];
-  assert.equal(pending.country_code,"IN");assert.equal(pending.accepted,false);
   assert.equal((await write("/api/portal",{action:"invite",args:inviteArgs},tokenRoot)).status,409);
-  const invitedPreflight=await api("/api/portal/register?email="+encodeURIComponent(invitedEmail));
-  assert.equal(invitedPreflight.status,200);assert.equal(invitedPreflight.body.managerSetup,true);
-  const withoutOtp=await write("/api/portal/register",{email:invitedEmail,name:"Invited Manager",password:"Test-only-password123"});
-  assert.ok([403,503].includes(withoutOtp.status),"Unverified manager rejected");
-  assert.equal((await db.query("SELECT count(*)::int AS n FROM users WHERE email=$1",[invitedEmail])).rows[0].n,0);
-  assert.equal((await write("/api/portal",{action:"revokeInvitation",args:{invitationId:pending.id}},tokenRoot)).status,200);
-  assert.equal((await api("/api/portal/register?email="+encodeURIComponent(invitedEmail))).body.managerSetup,false);
-  console.log("PASS manager invitation without email provider, role guard, duplicate prevention, OTP requirement and revocation");
- // Multi-country permission matrix within one company: IN managers must not read or modify GB staff/events.
+  const requested=await write("/api/portal/register",{email:invitedEmail,name:"Invited Manager",password:"Test-only-password123",role:"platform_admin"});
+  assert.equal(requested.status,201,JSON.stringify(requested.body));
+  assert.equal(requested.body.pendingApproval,true);
+  const pending=(await db.query("SELECT id,verified,role FROM users WHERE email=$1",[invitedEmail])).rows[0];
+  assert.equal(pending.verified,false);assert.equal(pending.role,"employee");
+  assert.equal((await write("/api/portal",{action:"login",args:{email:invitedEmail,password:"Test-only-password123"}})).status,403);
+  const args={userId:pending.id,reference:requested.body.requestReference};
+  assert.equal((await write("/api/portal",{action:"approveUser",args},tokenManager)).status,403);
+  assert.equal((await write("/api/portal",{action:"approveUser",args:{...args,reference:"000000000000000000"}},tokenRoot)).status,403);
+  assert.equal((await write("/api/portal",{action:"approveUser",args},tokenRoot)).status,200);
+  const approvedManager=(await db.query("SELECT u.verified,u.role,m.country_code FROM users u JOIN v3_memberships m ON m.user_id=u.id WHERE u.id=$1",[pending.id])).rows[0];
+  assert.equal(approvedManager.verified,true);assert.equal(approvedManager.role,"company_admin");assert.equal(approvedManager.country_code,"IN");
+  assert.equal((await write("/api/portal",{action:"login",args:{email:invitedEmail,password:"Test-only-password123"}})).status,200);
+  const employeeRequest=await write("/api/portal/register",{email:"new-request@ci-company.example",name:"Employee Request",password:"Test-only-password123"});
+  assert.equal(employeeRequest.status,201);
+  const requestId=(await db.query("SELECT id FROM users WHERE email='new-request@ci-company.example'")).rows[0].id;
+  assert.equal((await write("/api/portal",{action:"rejectUser",args:{userId:requestId}},tokenManager)).status,403);
+  assert.equal((await write("/api/portal",{action:"rejectUser",args:{userId:requestId}},tokenRoot)).status,200);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM users WHERE id=$1",[requestId])).rows[0].n,0);
+  console.log("PASS manual root approval, no OTP, pending login denial, reference check, manager role and rejection");
+  // Multi-country permission matrix within one company: IN managers must not read or modify GB staff/events.
  const gbState=uuid(),gbManager=uuid(),gbEmployee=uuid(),gbToken=uuid();
  await db.query("INSERT INTO v3_countries(organization_id,code,name) VALUES($1,'GB','United Kingdom')",[org]);
  await db.query("INSERT INTO v3_states(id,organization_id,country_code,name) VALUES($1,$2,'GB','England')",[gbState,org]);

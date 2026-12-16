@@ -611,8 +611,13 @@ function PortalApplication(){
   }
   function approveUser(person:Person){
     if(!remote){setNotice("Local sample accounts use simulated verification.");return;}
-    if(!window.confirm("Approve the account for "+person.email+"?"))return;
-    void remoteAction("approveUser",{userId:person.id},"Account approved.");
+    const reference=window.prompt("Confirm this person’s identity through a known contact, then enter the request reference shown on their signup screen: "+person.email);
+    if(!reference)return;
+    void remoteAction("approveUser",{userId:person.id,reference},"Account approved. They can now sign in.");
+  }
+  function rejectUser(person:Person){
+    if(!remote||!window.confirm("Reject the pending account request for "+person.email+"? They can submit a new request."))return;
+    void remoteAction("rejectUser",{userId:person.id},"Account request rejected.");
   }
   function changeUserStatus(person:Person){
     if(remote){void (async()=>{const status=person.status==="active"?"suspended":"active";if((await confirmAction({title:(status==="suspended"?"Suspend ":"Reactivate ")+person.fullName+"?",message:status==="suspended"?"Existing sessions will be revoked.":"The account can sign in again.",confirmLabel:status==="suspended"?"Suspend":"Reactivate",danger:status==="suspended"})).confirmed)void remoteAction("userStatus",{userId:person.id,status},"Account status updated.");})();return;}
@@ -649,7 +654,7 @@ function PortalApplication(){
   }
   async function copyInvitation(invitation:Invitation){
     const companyName=data.companies.find(c=>c.id===invitation.companyId)?.name||"your organization";
-    const instructions="You have an invitation to join "+companyName+" as a company administrator. Sign up with "+invitation.email+" at "+window.location.origin+"/signup, verify your work email using the emailed OTP, and sign in. Your assigned manager access activates automatically after verification.";
+    const instructions="You have an invitation to join "+companyName+" as a company administrator. Sign up with "+invitation.email+" at "+window.location.origin+"/signup, submit your account request, and share the request reference privately with the platform administrator. Sign in once your request has been approved.";
     try{await navigator.clipboard.writeText(instructions);setNotice("Invitation instructions copied. No email has been sent.");}
     catch{setNotice("Unable to copy invitation instructions in this browser.");}
   }
@@ -888,7 +893,7 @@ function PortalApplication(){
                 <FormRow label="Manager email"><input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="manager@company.example"/></FormRow>
                 {inviteError&&<div className="ep-error" role="alert">{inviteError}</div>}
                 <Action type="submit" disabled={remote&&(!inviteCountry||!inviteCountryOptions.length)}>Create manager invitation <ArrowRight size={16}/></Action>
-                <p className="ep-hint">Copy the invitation from the history and share it privately by WhatsApp or email. The manager sets their own password and verifies their work email by OTP. No separate email service is needed.</p>
+                <p className="ep-hint">Copy the invitation from the history and share it privately by WhatsApp or email. The manager sets a password, submits a request and waits for platform administrator approval in Accounts. No email service is required.</p>
               </form>
             </WorkspaceSection>
             <WorkspaceSection title="Invitation history" description="Invitations and their current status.">
@@ -897,9 +902,9 @@ function PortalApplication(){
           </div>
         </>}
         {view==="users"&&current.role==="platform_admin"&&<>
-          <WorkspaceHeading eyebrow="ELIXIR FOUNDATION · ACCOUNTS" title="Account management" description="Find accounts across organizations, review roles and manage access."/>
+          <WorkspaceHeading eyebrow="ELIXIR FOUNDATION · ACCOUNTS" title="Account management" description="Review signup requests, approve or reject access, and manage accounts across organizations."/>
           {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
-          <AccountDirectory onEdit={remote?p=>setRootEditId(p.id):undefined} people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onGrantAdmin={remote?grantInvitedAdmin:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
+          <AccountDirectory onEdit={remote?p=>setRootEditId(p.id):undefined} people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onGrantAdmin={remote?grantInvitedAdmin:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
         </>}
         {view==="profile"&&<>
           <div className="cc-page-heading"><div><div className="ed-eyebrow">YOUR ACCOUNT</div><h1>Profile & settings</h1><p>Account details, privacy and security in one place.</p></div>
