@@ -31,6 +31,7 @@ const InvitationDirectory=dynamic(()=>import("@/components/admin-directory").the
 const CompanyApplicationsAdmin=dynamic(()=>import("@/components/company-applications-admin"),{loading:TableSkeleton});
 const EmployeeEditor=dynamic(()=>import("@/components/employee-editor").then(m=>m.EmployeeEditor),{loading:FormSkeleton});
 import {makeRecurringDrafts} from "@/lib/recurring-events";
+import EventFeedback from "@/components/event-feedback";
 import InstallApp from "@/components/install-app";
 import {ConfirmProvider,useConfirm} from "@/components/confirm-dialog";
 import {PersonAvatar} from "@/components/person-avatar";
@@ -799,7 +800,7 @@ function PortalApplication(){
         {view==="event"&&selected&&(eventAccess(current,selected,data))&&<>
           <button className="ep-back" onClick={()=>goto("events")}><ArrowLeft size={16}/> Back to events</button>
           <div className="ep-page-head"><div><div className="ep-event-label">{selected.category} · {selected.format.replace("_"," ")}</div><h1>{selected.title}</h1><p>{selected.summary}</p></div><Chip tone={selected.status==="published"?"green":selected.status==="cancelled"?"red":"neutral"}>{selected.status}</Chip></div>
-          <EventQuickActions event={selected}/>
+          <EventQuickActions event={selected}/>{remote&&selected.status==="published"&&Date.parse(selected.endsAt)<=now&&(effectiveLevel==="employee"||effectiveLevel==="state_admin"||effectiveLevel==="country_admin")&&<EventFeedback key={selected.id} eventId={selected.id} employee={effectiveLevel==="employee"}/> }
           {selected.status==="cancelled"&&<div className="ep-error" role="status">Event cancelled. {selected.cancellationReason||"Contact the organiser for details."}</div>}
           <div className="ep-detail-layout ep-event-sketch-layout">
             <div className="ep-event-sketch-main">
