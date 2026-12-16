@@ -627,7 +627,7 @@ function PortalApplication(){
       const result=await remoteRequest("invite",{email:inviteEmail,name:inviteName,companyId:inviteCompany,countryCode:inviteCountry});
       if(result.error){setInviteError(result.error);return;}
       if(result.data)setData(result.data);
-      setInviteEmail("");setInviteName("");setNotice("Manager account created. Login email and temporary password sent to the manager.");
+      setInviteEmail("");setInviteName("");setNotice("Manager invitation created. Copy the signup instructions from Invitation history and share them privately. No email was sent.");
     })();return;}
     if(current?.role!=="platform_admin")return;
     const email=inviteEmail.trim().toLowerCase(),c=data.companies.find(x=>x.id===inviteCompany);
@@ -649,7 +649,7 @@ function PortalApplication(){
   }
   async function copyInvitation(invitation:Invitation){
     const companyName=data.companies.find(c=>c.id===invitation.companyId)?.name||"your organization";
-    const instructions="You have an invitation to join "+companyName+" as a company administrator. Sign up with "+invitation.email+" at "+window.location.origin+"/signup, verify your work email, then contact the portal administrator to activate your admin role.";
+    const instructions="You have an invitation to join "+companyName+" as a company administrator. Sign up with "+invitation.email+" at "+window.location.origin+"/signup, verify your work email using the emailed OTP, and sign in. Your assigned manager access activates automatically after verification.";
     try{await navigator.clipboard.writeText(instructions);setNotice("Invitation instructions copied. No email has been sent.");}
     catch{setNotice("Unable to copy invitation instructions in this browser.");}
   }
@@ -887,8 +887,8 @@ function PortalApplication(){
                 <FormRow label="Manager name"><input required minLength={2} value={inviteName} onChange={e=>setInviteName(e.target.value)} placeholder="Manager full name"/></FormRow>
                 <FormRow label="Manager email"><input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="manager@company.example"/></FormRow>
                 {inviteError&&<div className="ep-error" role="alert">{inviteError}</div>}
-                <Action type="submit" disabled={remote&&(!inviteCountry||!inviteCountryOptions.length)}>Create manager and email access <ArrowRight size={16}/></Action>
-                <p className="ep-hint">The manager receives a work-email invitation with a temporary password, valid for 24 hours. First login requires a password change. Demo mode creates an invitation without sending email.</p>
+                <Action type="submit" disabled={remote&&(!inviteCountry||!inviteCountryOptions.length)}>Create manager invitation <ArrowRight size={16}/></Action>
+                <p className="ep-hint">Copy the invitation from the history and share it privately by WhatsApp or email. The manager sets their own password and verifies their work email by OTP. No separate email service is needed.</p>
               </form>
             </WorkspaceSection>
             <WorkspaceSection title="Invitation history" description="Invitations and their current status.">
