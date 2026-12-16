@@ -30,6 +30,7 @@ const AccountDirectory=dynamic(()=>import("@/components/admin-directory").then(m
 const InvitationDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.InvitationDirectory),{loading:TableSkeleton});
 const CompanyApplicationsAdmin=dynamic(()=>import("@/components/company-applications-admin"),{loading:TableSkeleton});
 const EmployeeEditor=dynamic(()=>import("@/components/employee-editor").then(m=>m.EmployeeEditor),{loading:FormSkeleton});
+import InstallApp from "@/components/install-app";
 import {ConfirmProvider,useConfirm} from "@/components/confirm-dialog";
 import {PersonAvatar} from "@/components/person-avatar";
 import {optimizeLocalAvatar,optimizePngAvatar,MAX_AVATAR_SOURCE_BYTES} from "@/lib/avatar-optimization";
@@ -926,7 +927,7 @@ function PortalApplication(){
                   <div><dt>Job title</dt><dd>{current.jobTitle||"Not provided"}</dd></div><div><dt>Phone</dt><dd>{current.phone||"Not provided"}</dd></div>
                   <div className="cc-detail-wide"><dt>Work email</dt><dd>{current.email}</dd></div>
                 </dl>
-                <div className="cc-profile-preferences"><h3>Privacy</h3><label className="ep-check aw-privacy-setting"><input type="checkbox" checked={current.showInAttendeeLists!==false} onChange={e=>remote?void remoteAction("privacy",{visible:e.target.checked},"Privacy preference saved."):save({...data,users:data.users.map(u=>u.id===current.id?{...u,showInAttendeeLists:e.target.checked}:u)})}/> Show my name in attendee lists</label></div>
+                <InstallApp/><div className="cc-profile-preferences"><h3>Privacy</h3><label className="ep-check aw-privacy-setting"><input type="checkbox" checked={current.showInAttendeeLists!==false} onChange={e=>remote?void remoteAction("privacy",{visible:e.target.checked},"Privacy preference saved."):save({...data,users:data.users.map(u=>u.id===current.id?{...u,showInAttendeeLists:e.target.checked}:u)})}/> Show my name in attendee lists</label></div>
                 <div className="cc-profile-preferences"><div className="cc-card-heading"><h3>Account security</h3><button type="button" className="ep-button secondary" onClick={()=>setProfileMode("security")}>Change password</button></div><p className="ep-hint">Manage your password separately from your profile details.</p></div>
                 {!remote&&<details className="cc-demo-tools"><summary>Demo data tools</summary><p className="ep-hint">Only changes the fictional sample records in this browser.</p><div className="cc-page-actions"><button type="button" className="ep-button secondary" onClick={()=>{if(window.confirm("Reset every sample company, account and event in this browser?")){save(createDemoData());setSession(null);localStorage.removeItem(SESSION);}}}>Reset local demo</button><button type="button" className="ep-button secondary" onClick={()=>{const old=localStorage.getItem(STORE+"-before-expanded-demo");if(!old){flash("No previous demo backup is stored.");return;}const url=URL.createObjectURL(new Blob([old],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="previous-demo-backup.json";link.click();URL.revokeObjectURL(url);}}>Download previous demo backup</button></div></details>}
                 {profileSuccess&&<div className="ep-success" role="status">{profileSuccess}</div>}

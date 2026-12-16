@@ -157,9 +157,9 @@ try{
      await page.goto(detail);await page.locator('input[autocomplete="username"]').fill(email);await page.locator('input[autocomplete="current-password"]').fill("Demo@2026!");await page.locator(".ep-auth-submit").click();
      await page.locator(".event-quick-actions").waitFor();assert.equal(page.url(),detail,"Login lost requested event");
      await context.grantPermissions(["clipboard-read","clipboard-write"]);await page.getByRole("button",{name:"Copy event link"}).click();await page.getByText("Link copied",{exact:true}).waitFor();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),detail);
-     page.once("dialog",dialog=>dialog.dismiss());await page.getByRole("button",{name:"Attend",exact:true}).click();await page.getByRole("button",{name:"Attend",exact:true}).waitFor();
-     page.once("dialog",dialog=>dialog.accept());await page.getByRole("button",{name:"Attend",exact:true}).click();await page.getByRole("button",{name:"Cancel RSVP",exact:true}).waitFor();
-     page.once("dialog",dialog=>dialog.accept());await page.getByRole("button",{name:"Cancel RSVP",exact:true}).click();await page.getByRole("button",{name:"Attend",exact:true}).waitFor();
+     await page.getByRole("button",{name:"Attend",exact:true}).click();await page.getByRole("dialog",{name:"Register for this event?"}).waitFor();await page.keyboard.press("Escape");await page.getByRole("dialog").waitFor({state:"detached"});assert.equal(await page.getByRole("button",{name:"Attend",exact:true}).evaluate(el=>el===document.activeElement),true);
+     await page.getByRole("button",{name:"Attend",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Confirm registration",exact:true}).click();await page.getByRole("button",{name:"Cancel RSVP",exact:true}).waitFor();
+     await page.getByRole("button",{name:"Cancel RSVP",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Cancel registration",exact:true}).click();await page.getByRole("button",{name:"Attend",exact:true}).waitFor();
      console.log("PASS permission redirect, sign-out, deep-link login, copy, RSVP cancel/confirm",email);
     }
    }

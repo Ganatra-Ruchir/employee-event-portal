@@ -15,6 +15,7 @@ import "./workspace-skeleton.css";
 import "./release-polish.css";
 export const metadata:Metadata={
   title:"Employee Volunteer System",
-  description:"Secure organization events, team experiences and employee registration."
+  description:"Secure organization events, team experiences and employee registration.",
+  icons:{icon:"/app-icons/192",apple:"/app-icons/180"}
 };
 export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en"><body>{children}</body></html>;}

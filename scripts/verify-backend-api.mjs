@@ -168,6 +168,17 @@ try{
  assert.equal(markPresent.status,200,"Admin can correct absent to present");
  const credit=await write("/api/v3",{action:"verify",organization_id:org,country_code:"IN",event_id:event,user_id:employee,volunteer_minutes:90,contribution:"Valid volunteer attendance"},tokenManager);
  assert.equal(credit.status,200,"A present employee can earn verified hours");
+ const ownCert=await api("/api/v3",{headers:{Cookie:"elixir_session="+employeeToken}});
+ assert.equal(ownCert.body.contributions.find(r=>r.id===event)?.certificate_eligible,1);
+ const certUrl=base+"/certificates/"+encodeURIComponent(event);
+ const certificate=await fetch(certUrl,{headers:{Cookie:"elixir_session="+employeeToken},redirect:"manual"});
+ assert.equal(certificate.status,200,"Eligible employee certificate must render");
+ assert.match(await certificate.text(),/Registered CI Employee/);
+ const unauthorizedCertificate=await fetch(certUrl,{headers:{Cookie:"elixir_session="+tokenManager},redirect:"manual"});
+ assert.equal(unauthorizedCertificate.status,404,"Managers must not download another employee certificate");
+ const signedOutCert=await fetch(certUrl,{redirect:"manual"});assert.ok([303,307,308].includes(signedOutCert.status),"Certificate requires session");
+ console.log("PASS verified participation certificate eligibility and ownership");
+
  assert.equal((await db.query("SELECT volunteer_minutes FROM v3_contributions WHERE event_id=$1 AND user_id=$2",[event,employee])).rows[0].volunteer_minutes,90);
  const cancelVerifiedPast=await write("/api/portal",{action:"cancelEvent",args:{eventId:event,reason:"incorrect history"}},tokenManager);
  assert.equal(cancelVerifiedPast.status,409,"Completed event with verified credits must not be cancelled");
