@@ -71,6 +71,7 @@ try{
     }
     if(route==="profile"){
      assert.equal(await page.locator(".cc-profile-details").count(),1,label+": read-only profile missing");
+     if(email.startsWith("employee")){await page.locator(".evb-profile-certificates").waitFor();assert.equal(await page.locator(".evb-profile-recognition .evb-summary").count(),1);assert.equal(await page.locator(".evb-profile-events").count(),1);}else assert.equal(await page.locator(".evb-profile-recognition").count(),0);
      assert.equal(await page.locator(".aw-profile-form").count(),0,label+": inputs shown before Edit");
      const inside=await page.locator(".cc-profile-summary").evaluate(el=>[...el.querySelectorAll("h2,p")].every(node=>node.getBoundingClientRect().right<=el.getBoundingClientRect().right+2));
      assert.ok(inside,label+": long name/email overflows profile card");

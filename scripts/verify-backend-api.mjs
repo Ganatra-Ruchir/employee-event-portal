@@ -196,7 +196,7 @@ try{
  assert.match(await certificate.text(),/Registered CI Employee/);
  const unauthorizedCertificate=await fetch(certUrl,{headers:{Cookie:"elixir_session="+tokenManager},redirect:"manual"});
  assert.equal(unauthorizedCertificate.status,404,"Managers must not download another employee certificate");
- const signedOutCert=await fetch(certUrl,{redirect:"manual"});assert.ok([303,307,308].includes(signedOutCert.status),"Certificate requires session");
+ const signedOutCert=await fetch(certUrl,{redirect:"manual"});assert.ok([303,307,308].includes(signedOutCert.status),"Certificate requires session");assert.equal(new URL(signedOutCert.headers.get("location"),base).pathname,"/profile");
  console.log("PASS verified participation certificate eligibility and ownership");
 
  assert.equal((await db.query("SELECT volunteer_minutes FROM v3_contributions WHERE event_id=$1 AND user_id=$2",[event,employee])).rows[0].volunteer_minutes,90);
