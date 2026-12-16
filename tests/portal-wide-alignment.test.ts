@@ -17,10 +17,13 @@ test("shared layout preserves compact event registration and responsive KPI grid
  assert.match(css,/@media\(max-width:640px\)/);
 });
 
-test("main portal content is horizontally centered rather than forced left",()=>{
+test("main portal fills available width with symmetric compact gutters",()=>{
  const css=file("src/app/portal-wide-alignment.css");
- assert.match(css,/\.ep-shell\.ep-shell \.ep-main\s*\{[^}]*max-width:1360px!important/);
+ assert.match(css,/\.ep-shell\.ep-shell \.ep-main\s*\{[^}]*max-width:none!important/);
  assert.match(css,/margin-left:auto!important/);
  assert.match(css,/margin-right:auto!important/);
  assert.match(css,/@media\(max-width:900px\)/);
+ assert.doesNotMatch(css,/max-width:1360px!important/);
+ assert.match(css,/\.ep-main\{[^}]*padding:14px!important/);
+ assert.match(css,/@media\(max-width:640px\)\{\.ep-shell\.ep-shell\.ep-shell \.ep-main\{padding:10px!important/);
 });

@@ -47,8 +47,10 @@ try{
     });
     const label=email+" "+route+" "+viewport.width;
     assert.ok(Math.abs(dimensions.left-(dimensions.vw-dimensions.right))<=2,label+": content not centered "+JSON.stringify(dimensions));
-    assert.ok(dimensions.right-dimensions.left>=Math.min(dimensions.vw,1360)-2,label+": excess width restriction "+JSON.stringify(dimensions));
-    assert.ok(dimensions.padL<=28&&dimensions.padR<=28,label+": excess gutters");
+    assert.ok(dimensions.right-dimensions.left>=dimensions.vw-2,label+": unused workspace width "+JSON.stringify(dimensions));
+    assert.equal(dimensions.maxWidth,"none",label+": unexpected workspace cap");
+    const gutter=viewport.width<=640?10:14;
+    assert.ok(dimensions.padL===gutter&&dimensions.padR===gutter,label+": gutters differ from design contract "+JSON.stringify(dimensions));
     assert.ok(dimensions.scroll<=dimensions.vw+2,label+": horizontal page overflow "+JSON.stringify(dimensions));
     assert.equal(dimensions.overflow,0,label+": input overflow");
     if(email.startsWith("employee")&&route==="overview"){
