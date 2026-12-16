@@ -30,6 +30,7 @@ import {CompanyOverview,WorkspaceHeading,WorkspaceSection} from "@/components/ad
 const RoleDashboard=dynamic(()=>import("@/components/role-dashboard"),{loading:DashboardSkeleton});
 const CompanyDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.CompanyDirectory),{loading:TableSkeleton});
 const PeopleDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.PeopleDirectory),{loading:TableSkeleton});
+const AccountProvision=dynamic(()=>import("@/components/account-provision"),{loading:FormSkeleton});
 const AccountApproval=dynamic(()=>import("@/components/account-approval"),{loading:FormSkeleton});
 const AccountDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.AccountDirectory),{loading:TableSkeleton});
 const InvitationDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.InvitationDirectory),{loading:TableSkeleton});
@@ -329,6 +330,7 @@ function PortalApplication(){
   const [employeeFilter,setEmployeeFilter]=useState("All");
   const [profilePw,setProfilePw]=useState("");
   const [profileCurrentPw,setProfileCurrentPw]=useState("");
+  const [provisionOpen,setProvisionOpen]=useState(false);
   const [resetResult,setResetResult]=useState<{email:string;temporaryPassword:string}|null>(null);
   const [profilePwConfirm,setProfilePwConfirm]=useState("");
   const [profileError,setProfileError]=useState("");
@@ -783,7 +785,7 @@ function PortalApplication(){
         {resetResult&&<div className="ep-reset-result" role="status">
           <div><strong>Temporary password for {resetResult.email}</strong><p>Give it to them privately. It is shown only once; they&apos;ll choose a new password when they sign in.</p></div>
           <code>{resetResult.temporaryPassword}</code>
-          <div className="ep-reset-actions"><button type="button" onClick={()=>{void navigator.clipboard.writeText(resetResult.temporaryPassword).then(()=>setNotice("Temporary password copied."),()=>setNotice("Copy the password by selecting it."));}}>Copy</button><button type="button" onClick={()=>setResetResult(null)}>Done</button></div>
+          <div className="ep-reset-actions"><button type="button" onClick={()=>{void navigator.clipboard.writeText("Login: "+window.location.origin+"/login\nUsername: "+resetResult.email+"\nTemporary password: "+resetResult.temporaryPassword+"\nValid for 24 hours. Change your password at first sign-in.").then(()=>setNotice("Login credentials copied."),()=>setNotice("Copy the password by selecting it."));}}>Copy login credentials</button><button type="button" onClick={()=>setResetResult(null)}>Done</button></div>
         </div>}
         {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} now={now} onSave={saveEvent} onBack={()=>{setEditingEvent(null);if(data.events.some(e=>e.id===editingEvent.id))openEvent(editingEvent.id);else goto("events");}}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
@@ -903,6 +905,7 @@ function PortalApplication(){
         </>}
         {view==="users"&&current.role==="platform_admin"&&<>
           <WorkspaceHeading eyebrow="ELIXIR FOUNDATION · ACCOUNTS" title="Account management" description="Review signup requests, approve or reject access, and manage accounts across organizations."/>
+          {remote&&<><Action onClick={()=>setProvisionOpen(true)}>Create account</Action>{provisionOpen&&<AccountProvision companies={data.companies.filter(c=>c.status==="active")} onClose={()=>setProvisionOpen(false)} onCreate={async details=>{const result=await remoteRequest("provisionAccount",details) as {error?:string;data?:PortalData;email?:string;temporaryPassword?:string};if(result.data)setData(result.data);if(result.email&&result.temporaryPassword){invalidateV3Workspace();setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});setProvisionOpen(false);window.scrollTo({top:0,behavior:"smooth"});}return result.error||(!result.temporaryPassword?"Account response incomplete. Check Accounts before retrying.":null);}}/>}</>}
           {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
           {approvalPerson&&<AccountApproval key={approvalPerson.id} person={approvalPerson} companyName={data.companies.find(c=>c.id===approvalPerson.companyId)?.name||"Company"} onClose={()=>setApprovalPerson(null)} onApprove={async details=>{const result=await remoteRequest("approveUser",{userId:approvalPerson.id,...details});if(result.error)return result.error;if(result.data)setData(result.data);else await remoteRefresh();invalidateV3Workspace();setApprovalPerson(null);setNotice("Account approved. They can now sign in.");return null;}}/>}
            <AccountDirectory now={now} onEdit={remote?p=>setRootEditId(p.id):undefined} people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onGrantAdmin={remote?grantInvitedAdmin:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>

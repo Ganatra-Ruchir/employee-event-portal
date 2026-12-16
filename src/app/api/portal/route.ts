@@ -276,6 +276,27 @@ export async function POST(req:NextRequest){
    // Shown to the administrator once, never logged or stored in plain text.
    return ok({success:true,email:target.email,temporaryPassword,data:await snapshot(user)});
   }
+  if(action==="provisionAccount"){
+   if(!requireAdmin(user))return denied();
+   const email=normalizeWorkEmail(args.email),name=text(args.name,100),org=text(args.companyId,120),country=text(args.countryCode,2).toUpperCase(),state=text(args.stateId,120)||null,branch=text(args.branchId,120)||null,level=args.level;
+   if(!validWorkEmail(email)||name.length<2||!["country_admin","employee"].includes(String(level))||!country||(level==="employee"&&!state)||(level==="country_admin"&&(state||branch)))return error("Enter valid account details and scope");
+   if(process.env.PORTAL_V3_ENABLED!=="true")return error("Hierarchy must be enabled",409);
+   const id=randomUUID(),temporaryPassword=makeToken().slice(0,24),hash=await passwordHash(temporaryPassword),client=await pool.connect();
+   try{
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",[email]);
+    const valid=await client.query("SELECT 1 FROM organization_domains d JOIN organizations o ON o.id=d.organization_id JOIN v3_countries c ON c.organization_id=o.id WHERE o.id=$1 AND d.domain=$2 AND o.status='active' AND c.code=$3 FOR SHARE OF d,o,c",[org,email.split("@")[1],country]);
+    if(!valid.rowCount){await client.query("ROLLBACK");return error("Select an active company, approved email domain and country",403);}
+    if(state&&!(await client.query("SELECT 1 FROM v3_states s WHERE s.id=$1 AND s.organization_id=$2 AND s.country_code=$3 AND ($4::text IS NULL OR EXISTS(SELECT 1 FROM v3_branches b WHERE b.id=$4 AND b.state_id=s.id AND b.organization_id=s.organization_id AND b.country_code=s.country_code)) FOR SHARE",[state,org,country,branch])).rowCount){await client.query("ROLLBACK");return error("Invalid state or branch",403);}
+    const created=await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status,must_change_password,v3_temporary_password_expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,true,'active',true,now()+interval '24 hours') ON CONFLICT(email) DO NOTHING RETURNING id",[id,name,email,hash,level==="country_admin"?"Management":text(args.department,100),level==="country_admin"?"company_admin":"employee",org]);
+    if(!created.rowCount){await client.query("ROLLBACK");return error("Account or pending request already exists. Review it in Accounts.",409);}
+    await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,state_id,branch_id,level) VALUES($1,$2,$3,$4,$5,$6)",[id,org,country,state,branch,level]);
+    await client.query("UPDATE invitations SET accepted=true WHERE email=$1 AND organization_id=$2 AND NOT accepted",[email,org]);
+    await logAudit(client,user,"account.provisioned",id,org);
+    await client.query("COMMIT");
+   }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
+   return ok({success:true,email,temporaryPassword,expiresIn:"24 hours",data:await snapshot(user)});
+  }
   if(action==="invite"){
    if(!requireAdmin(user))return denied();
    const email=normalizeWorkEmail(args.email),companyId=text(args.companyId,120),managerName=text(args.name,100)||email.split("@")[0].replace(/[._-]+/g," ");
