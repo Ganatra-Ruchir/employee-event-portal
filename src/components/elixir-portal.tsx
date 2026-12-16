@@ -450,8 +450,8 @@ export default function ElixirPortal(){
   );
   const effectiveLevel=current?(remote?remoteRole||"employee":previewActor(current,data).level):"employee";
   const roleNavigation=navigationForLevel(effectiveLevel);
-  const dailyNav:View[]=roleNavigation.daily;
-  const settingsNav:View[]=roleNavigation.settings;
+  const dailyNav=roleNavigation.daily;
+  const settingsNav=roleNavigation.settings;
   const nav=[...dailyNav,...settingsNav];
   const restoredRouteKey=useRef("");
   const navKey=nav.join(",");

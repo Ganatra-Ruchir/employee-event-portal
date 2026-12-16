@@ -116,7 +116,7 @@ try{
       await page.getByRole("button",{name:"Back to events",exact:true}).click();await page.locator(".emw-grid").waitFor();assert.equal(new URL(page.url()).search,"");
       await page.goBack();await page.locator(".event-quick-actions").waitFor();assert.equal(page.url(),detail);
       await page.goForward();await page.locator(".emw-grid").waitFor();
-      await page.locator(".emw-grid .ed-tile").first().focus();assert.ok(await page.locator(".emw-grid .ed-tile").first().evaluate(el=>getComputedStyle(el).outlineStyle!=="none"));
+      await page.locator(".emw-grid .ed-tile").first().focus();await page.keyboard.press("Tab");await page.keyboard.press("Shift+Tab");assert.ok(await page.locator(".emw-grid .ed-tile").first().evaluate(el=>el.matches(":focus-visible")&&getComputedStyle(el).outlineStyle!=="none"));
       console.log("PASS event hover, details, calendar export, reload, back/forward, keyboard focus",email);
      }
     }
@@ -148,7 +148,20 @@ try{
     await page.waitForURL("**/overview");
     await page.locator('.ep-top-navigation button[data-view="home"][aria-current="page"]').waitFor();
     console.log("PASS profile menu and legacy registration redirect",email);
-    if(email.startsWith("employee")){await page.goto(base+"/attendance");await page.waitForURL("**/overview");await page.locator(".cc-impact-grid").waitFor();console.log("PASS unauthorized page redirect",email);}
+    if(email.startsWith("employee")){
+     await page.goto(base+"/attendance");await page.waitForURL("**/overview");await page.locator(".cc-impact-grid").waitFor();
+     const eventId=await page.evaluate(()=>{const data=JSON.parse(localStorage.getItem("elixir-events-data-v3"));const userId=localStorage.getItem("elixir-events-session-v2"),user=data.users.find(u=>u.id===userId);return data.events.find(e=>e.companyId===user.companyId&&e.status==="published"&&Date.parse(e.startsAt)>Date.now()&&(!e.deadline||Date.parse(e.deadline)>Date.now())&&!data.registrations.some(r=>r.eventId===e.id&&r.userId===userId&&["going","waitlisted"].includes(r.status))&&data.registrations.filter(r=>r.eventId===e.id&&r.status==="going").length<e.capacity)?.id;});
+     assert.ok(eventId,"Missing eligible preview RSVP fixture");
+     const detail=base+"/events?event="+encodeURIComponent(eventId);
+     await page.getByRole("button",{name:"Open profile and settings"}).click();await page.getByRole("menuitem",{name:"Sign out"}).click();await page.waitForURL(base+"/");
+     await page.goto(detail);await page.locator('input[autocomplete="username"]').fill(email);await page.locator('input[autocomplete="current-password"]').fill("Demo@2026!");await page.locator(".ep-auth-submit").click();
+     await page.locator(".event-quick-actions").waitFor();assert.equal(page.url(),detail,"Login lost requested event");
+     await context.grantPermissions(["clipboard-read","clipboard-write"]);await page.getByRole("button",{name:"Copy event link"}).click();await page.getByText("Link copied",{exact:true}).waitFor();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),detail);
+     page.once("dialog",dialog=>dialog.dismiss());await page.getByRole("button",{name:"Attend",exact:true}).click();await page.getByRole("button",{name:"Attend",exact:true}).waitFor();
+     page.once("dialog",dialog=>dialog.accept());await page.getByRole("button",{name:"Attend",exact:true}).click();await page.getByRole("button",{name:"Cancel RSVP",exact:true}).waitFor();
+     page.once("dialog",dialog=>dialog.accept());await page.getByRole("button",{name:"Cancel RSVP",exact:true}).click();await page.getByRole("button",{name:"Attend",exact:true}).waitFor();
+     console.log("PASS permission redirect, sign-out, deep-link login, copy, RSVP cancel/confirm",email);
+    }
    }
    assert.deepEqual(errors,[],email+": browser errors");
    pageErrors.push(...errors);
