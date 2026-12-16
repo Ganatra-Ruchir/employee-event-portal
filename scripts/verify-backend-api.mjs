@@ -197,6 +197,25 @@ try{
  assert.equal(unauthorizedCertificate.status,404,"Managers must not download another employee certificate");
  const signedOutCert=await fetch(certUrl,{redirect:"manual"});assert.ok([303,307,308].includes(signedOutCert.status),"Certificate requires session");
  console.log("PASS verified participation certificate eligibility and ownership");
+ const feedback=await write("/api/event-engagement",{action:"feedback",eventId:event,rating:5,comment:"Well organized"},employeeToken);
+ assert.equal(feedback.status,200,JSON.stringify(feedback.body));
+ assert.equal((await write("/api/event-engagement",{action:"feedback",eventId:event,rating:4},tokenManager)).status,403);
+ const managerFeedback=await api("/api/event-engagement?event="+event,{headers:{Cookie:"elixir_session="+tokenManager}});
+ assert.equal(managerFeedback.body.responses,1);assert.equal(managerFeedback.body.average,null);assert.deepEqual(managerFeedback.body.comments,[]);
+ const activeEvent=uuid(),activePayload={...eventTemplate,id:activeEvent,stateId:state,countryCode:"IN",status:"published",startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString()};
+ await db.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,payload) VALUES($1,$2,$3,'Active QR CI Event','published',now()-interval '1 minute',now()+interval '1 hour',25,$4::jsonb)",[activeEvent,org,manager,JSON.stringify(activePayload)]);
+ await db.query("INSERT INTO registrations(id,event_id,user_id,status) VALUES($1,$2,$3,'going')",[uuid(),activeEvent,employee]);
+ const qr=await write("/api/event-engagement",{action:"issue",eventId:activeEvent},tokenManager);assert.equal(qr.status,200,JSON.stringify(qr.body));
+ assert.equal((await write("/api/event-engagement",{action:"issue",eventId:activeEvent},employeeToken)).status,403);
+ assert.equal((await write("/api/event-engagement",{action:"issue",eventId:activeEvent},biharToken)).status,404);
+ const checked=await write("/api/event-engagement",{action:"checkin",token:qr.body.token},employeeToken);assert.equal(checked.status,200,JSON.stringify(checked.body));
+ assert.equal((await write("/api/event-engagement",{action:"checkin",token:qr.body.token},employeeToken)).status,200);
+ assert.equal((await db.query("SELECT count(*)::int n FROM v3_event_checkins WHERE event_id=$1",[activeEvent])).rows[0].n,1);
+ assert.equal((await db.query("SELECT count(*)::int n FROM v3_attendance_marks WHERE event_id=$1",[activeEvent])).rows[0].n,0,"QR must not silently verify attendance");
+ await db.query("UPDATE v3_event_checkin_tokens SET expires_at=now()-interval '1 second' WHERE event_id=$1",[activeEvent]);
+ assert.equal((await write("/api/event-engagement",{action:"checkin",token:qr.body.token},employeeToken)).status,409);
+ console.log("PASS QR token scope, expiry, idempotency, attendance separation and feedback privacy");
+
 
  assert.equal((await db.query("SELECT volunteer_minutes FROM v3_contributions WHERE event_id=$1 AND user_id=$2",[event,employee])).rows[0].volunteer_minutes,90);
  const cancelVerifiedPast=await write("/api/portal",{action:"cancelEvent",args:{eventId:event,reason:"incorrect history"}},tokenManager);
