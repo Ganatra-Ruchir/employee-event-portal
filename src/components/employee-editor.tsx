@@ -4,7 +4,7 @@ import {Save,UserRoundPen,X,Shield,ShieldOff} from "lucide-react";
 import type {Person} from "@/lib/portal-model";
 import {PersonAvatar} from "@/components/person-avatar";
 
-export function EmployeeEditor({person,onSave,onStatus,onClose}:{person:Person;onSave:(details:{userId:string;fullName:string;email:string;department:string;jobTitle:string;phone:string})=>Promise<string|null>;onStatus:(person:Person)=>Promise<string|null>;onClose:()=>void}){
+export function EmployeeEditor({person,onSave,onStatus,onClose}:{person:Person;onSave:(details:{userId:string;fullName:string;email:string;department:string;jobTitle:string;phone:string})=>Promise<string|null>;onStatus?:(person:Person)=>Promise<string|null>;onClose:()=>void}){
  const [name,setName]=useState(person.fullName);
  const [email,setEmail]=useState(person.email);
  const [department,setDepartment]=useState(person.department);
@@ -20,6 +20,7 @@ export function EmployeeEditor({person,onSave,onStatus,onClose}:{person:Person;o
   }catch{setError("Unable to update this employee.");}finally{setBusy(false);}
  }
  async function status(){
+  if(!onStatus)return;
   setBusy(true);setError("");
   try{
    if(!window.confirm((person.status==="active"?"Suspend":"Reactivate")+" this employee's account?"))return;
@@ -38,10 +39,10 @@ export function EmployeeEditor({person,onSave,onStatus,onClose}:{person:Person;o
     <label>Job title<input maxLength={100} value={jobTitle} onChange={e=>setJobTitle(e.target.value)}/></label>
     <label>Phone (optional)<input type="tel" maxLength={25} value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+91 98765 43210"/></label>
    </div>
-   <p className="em-editor-help"><UserRoundPen size={14}/> Only employees from your organization can be edited. Changing an email signs the employee out and requires the new email on their next login.</p>
+   <p className="em-editor-help"><UserRoundPen size={14}/> Work email must use an approved company domain. Changing it signs the account out and requires the new email on the next login.</p>
    {error&&<p className="em-editor-error" role="alert">{error}</p>}
    <div className="em-editor-actions"><button className="aw-primary" type="submit" disabled={busy}><Save size={16}/>Save changes</button>
-    <button className="md-outline-action" type="button" disabled={busy} onClick={()=>void status()}>{person.status==="active"?<><ShieldOff size={15}/> Suspend account</>:<><Shield size={15}/> Reactivate</>}</button>
+    {onStatus&&<button className="md-outline-action" type="button" disabled={busy} onClick={()=>void status()}>{person.status==="active"?<><ShieldOff size={15}/> Suspend account</>:<><Shield size={15}/> Reactivate</>}</button>}
     <button type="button" className="md-outline-action" onClick={onClose}>Cancel</button>
    </div>
   </form>
