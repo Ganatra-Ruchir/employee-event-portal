@@ -26,7 +26,8 @@ export async function GET(req:NextRequest){
   const {user,actor,db}=c;
   if(actor.level==="employee"){
    const result=await db.query("SELECT e.id,e.title,e.starts_at,c.volunteer_minutes,c.contribution,c.verified_at FROM v3_contributions c JOIN events e ON e.id=c.event_id WHERE c.user_id=$1 AND e.organization_id=$2 AND e.status='published' ORDER BY e.starts_at DESC",[user.id,user.companyId]);
-   return reply({level:actor.level,scope:actor.scope,contributions:result.rows});
+   const marks=await db.query("SELECT a.event_id,a.user_id,a.status FROM v3_attendance_marks a JOIN events e ON e.id=a.event_id WHERE a.user_id=$1 AND e.organization_id=$2 AND e.status='published' AND e.ends_at<=now()",[user.id,user.companyId]);
+   return reply({level:actor.level,scope:actor.scope,contributions:result.rows,attendanceMarks:marks.rows});
   }
   const root=actor.level==="root",s=actor.scope;
   const args=[root?null:s?.organization_id||null,root?null:s?.country_code||null,actor.level==="state_admin"?s?.state_id||null:null];

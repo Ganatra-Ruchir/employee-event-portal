@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 const base=process.env.BASE_URL||"http://127.0.0.1:3000";
 const roles=[
  ["admin@elixir.example",["overview","events","accounts","companies","invitations","hierarchy","profile"]],
- ["country@micron.example",["overview","events","attendance","people","registrations","hierarchy","profile"]],
+ ["country@micron.example",["overview","events","attendance","people","hierarchy","profile"]],
  ["state@microsoft.example",["overview","events","attendance","people","profile"]],
- ["employee@elixir.example",["overview","events","registrations","profile"]]
+ ["employee@elixir.example",["overview","events","profile"]]
 ];
 const viewportSizes=[{width:2300,height:1100},{width:1440,height:900},{width:768,height:1024},{width:390,height:844}];
 const browser=await chromium.launch({headless:true});
@@ -31,7 +31,7 @@ try{
     await page.goto(base+"/"+route);
     await page.locator(".ep-shell .ep-main").waitFor();
     const expectedView=route==="overview"?"home":route==="accounts"?"users":route;
-    await page.locator(`.ep-sidebar button.ep-nav-link[data-view="${expectedView}"][aria-current="page"]`).waitFor();
+    if(route==="profile"){await page.locator(".cc-profile-details").waitFor();}else{await page.locator(`.ep-top-navigation button.ep-nav-link[data-view="${expectedView}"][aria-current="page"]`).waitFor();}
     // A dynamically loaded workspace can activate its sidebar before its content is ready.
     // Wait for actual page content, so screenshots and latency describe usable screens.
     if(route==="people"||route==="hierarchy"||(route==="overview"&&email.startsWith("state"))){
@@ -39,21 +39,26 @@ try{
     }
     if(route==="overview"&&email.startsWith("employee"))await page.locator(".cc-impact-grid").waitFor({timeout:20000});
     navigationMs.push(Date.now()-navigationStart);
-    if((viewport.width===1440||viewport.width===768)&&["overview","attendance","companies","events","people","hierarchy","accounts","registrations","profile"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":"")+".png",fullPage:false});
+    if((viewport.width===1440||viewport.width===768)&&["overview","attendance","companies","events","people","hierarchy","accounts","profile"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":"")+".png",fullPage:false});
     const dimensions=await page.evaluate(()=>{
-     const main=document.querySelector(".ep-main"),nav=document.querySelector(".ep-sidebar");
+     const main=document.querySelector(".ep-main"),nav=document.querySelector(".ep-top-navigation");
      const box=main.getBoundingClientRect(),n=nav.getBoundingClientRect(),style=getComputedStyle(main);
      return {vw:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,left:box.left,right:box.right,navRight:n.right,padL:parseFloat(style.paddingLeft),padR:parseFloat(style.paddingRight),maxWidth:style.maxWidth,overflow:[...main.querySelectorAll(".ep-field input,.ep-field select,.ep-field textarea")].filter(el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().right>box.right+2).length};
     });
     const label=email+" "+route+" "+viewport.width;
-    assert.equal(dimensions.maxWidth,"none",label+": page width cap");
-    assert.ok(dimensions.vw-dimensions.right<=2,label+": excess right margin "+JSON.stringify(dimensions));
-    assert.ok(dimensions.left-(viewport.width>900?dimensions.navRight:0)<=2,label+": excess left margin");
-    assert.ok(dimensions.padL<=14&&dimensions.padR<=14,label+": excess gutters");
+    assert.ok(Math.abs(dimensions.left-(dimensions.vw-dimensions.right))<=2,label+": content not centered "+JSON.stringify(dimensions));
+    assert.ok(dimensions.right-dimensions.left>=dimensions.vw-2,label+": unused workspace width "+JSON.stringify(dimensions));
+    assert.equal(dimensions.maxWidth,"none",label+": unexpected workspace cap");
+    const gutter=viewport.width<=640?10:14;
+    assert.ok(dimensions.padL===gutter&&dimensions.padR===gutter,label+": gutters differ from design contract "+JSON.stringify(dimensions));
     assert.ok(dimensions.scroll<=dimensions.vw+2,label+": horizontal page overflow "+JSON.stringify(dimensions));
     assert.equal(dimensions.overflow,0,label+": input overflow");
     if(email.startsWith("employee")&&route==="overview"){
      assert.equal(await page.locator(".cc-impact-chart").count(),3);
+     if(viewport.width>=541){const heights=await page.locator(".cc-impact-chart").evaluateAll(els=>els.slice(0,2).map(e=>e.getBoundingClientRect().height));assert.ok(Math.max(...heights)-Math.min(...heights)<=2,label+": uneven paired impact card heights");}
+     assert.equal(await page.locator(".evd-calendar").count(),1,label+": calendar missing");
+     const month=await page.locator(".evd-calendar-head strong").textContent();await page.getByRole("button",{name:"Next month"}).click();assert.notEqual(await page.locator(".evd-calendar-head strong").textContent(),month);await page.getByRole("button",{name:"Previous month"}).click();assert.equal(await page.locator(".evd-calendar-head strong").textContent(),month);
+     assert.ok(await page.locator(".cc-impact-track").evaluateAll(els=>els.every(el=>getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)")),label+": hours tracks falsely appear filled");
      assert.equal(await page.locator(".cc-chart-legend").first().evaluate(el=>getComputedStyle(el).overflowY),"visible");
      assert.ok(await page.locator(".cc-impact-grid").evaluate(el=>el.getBoundingClientRect().top<document.querySelector(".v3-list").getBoundingClientRect().top));
     }
@@ -88,28 +93,35 @@ try{
      await page.locator("form.ep-form").waitFor();
      assert.equal(await page.getByRole("button",{name:/Add speaker/i}).count(),0,label+": legacy speaker control returned");
      await page.locator(".ep-back").click();
-     await page.locator('.ep-sidebar button[data-view="events"][aria-current="page"]').waitFor();
+     await page.locator('.ep-top-navigation button[data-view="events"][aria-current="page"]').waitFor();
     }
     checked++;console.log("PASS",label);
    }
    if(viewport.width===1440&&email.startsWith("country")){
-    await page.locator('.ep-sidebar button[data-view="events"]').click();
+    await page.locator('.ep-top-navigation button[data-view="events"]').click();
     await page.getByRole("button",{name:/Create event/i}).first().click();
     await page.locator("form.ep-form").waitFor();
     assert.equal(await page.getByRole("button",{name:/Add speaker/i}).count(),0,"Event creation offers an unwanted speaker control");
     console.log("PASS speaker-free event creation");
    }
    if(viewport.width===1440){
-    const buttons=page.locator(".ep-sidebar button.ep-nav-link");
+    const buttons=page.locator(".ep-top-navigation button.ep-nav-link");
     const count=await buttons.count();
     assert.ok(count>0,email+": no sidebar navigation buttons");
     for(let i=0;i<count;i++){
      await buttons.nth(i).click();
      await buttons.nth(i).waitFor({state:"visible"});
-     await assert.equal(await buttons.nth(i).getAttribute("aria-current"),"page",email+": sidebar click did not activate the expected page");
+     await buttons.nth(i).and(page.locator('[aria-current="page"]')).waitFor({state:"visible"});
      assert.ok(new URL(page.url()).pathname!=="/",email+": sidebar click did not route");
     }
-    console.log("PASS sidebar click-through",email,count);
+    console.log("PASS header navigation click-through",email,count);
+    await page.getByRole("button",{name:"Open profile and settings"}).click();
+    await page.getByRole("menuitem",{name:"Profile & settings"}).click();
+    await page.locator(".cc-profile-details").waitFor();
+    await page.goto(base+"/registrations");
+    await page.waitForURL("**/overview");
+    await page.locator('.ep-top-navigation button[data-view="home"][aria-current="page"]').waitFor();
+    console.log("PASS profile menu and legacy registration redirect",email);
    }
    assert.deepEqual(errors,[],email+": browser errors");
    pageErrors.push(...errors);

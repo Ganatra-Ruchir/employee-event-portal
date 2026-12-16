@@ -9,11 +9,11 @@ import RemoteEventAttendance from "@/components/remote-event-attendance";
 import V3ScopedPeople from "@/components/v3-scoped-people";
 import V3PeopleSummary from "@/components/v3-people-summary";
 import {stateMetrics,peopleMetrics} from "@/lib/v3-dashboard";
-import ImpactCharts from "@/components/impact-charts";
+import EmployeeDashboard from "@/components/employee-dashboard";
 type Row=Record<string,string|number|null>;
 type Workspace={level:"root"|"country_admin"|"state_admin"|"employee";scope?:Row|null;countries?:Row[];states?:Row[];branches?:Row[];members?:Row[];attendance?:Row[];attendanceMarks?:{event_id:string;user_id:string;status:string}[];attendanceExtras?:{event_id:string;employee_id:string;phone:string}[];attendanceSubmissions?:{event_id:string}[];contributions?:Row[]};
 const str=(v:unknown)=>String(v??"");
-export default function V3Workspace({user,data,remote,now,onEvent,onSave,hash,section="home",showPeopleDirectory=true}:{user:Person;data:PortalData;remote:boolean;now:number;onEvent:(id:string)=>void;onSave:(data:PortalData)=>boolean;hash:(password:string)=>Promise<string>;section?:"home"|"attendance"|"people"|"hierarchy";showPeopleDirectory?:boolean}){
+export default function V3Workspace({user,data,remote,now,onEvent,onBrowse=()=>{},onSave,hash,section="home",showPeopleDirectory=true}:{user:Person;data:PortalData;remote:boolean;now:number;onEvent:(id:string)=>void;onBrowse?:()=>void;onSave:(data:PortalData)=>boolean;hash:(password:string)=>Promise<string>;section?:"home"|"attendance"|"people"|"hierarchy";showPeopleDirectory?:boolean}){
  const [remoteWorkspace,setWorkspace]=useState<Workspace|null>(null),[issue,setIssue]=useState(""),[success,setSuccess]=useState(""),[busy,setBusy]=useState(false),[credentials,setCredentials]=useState<Row|null>(null);
  const [org,setOrg]=useState(""),[country,setCountry]=useState(""),[state,setState]=useState(""),[branch,setBranch]=useState(""),[name,setName]=useState(""),[email,setEmail]=useState(""),[department,setDepartment]=useState(""),[action,setAction]=useState(""),[countryName,setCountryName]=useState("");
  const [selected,setSelected]=useState(""),[minutes,setMinutes]=useState(""),[contribution,setContribution]=useState("");
@@ -38,11 +38,11 @@ export default function V3Workspace({user,data,remote,now,onEvent,onSave,hash,se
  const statesOverview=stateMetrics((workspace?.states||[]).map(r=>({id:str(r.id),name:str(r.name)})),(workspace?.branches||[]).map(r=>({id:str(r.id),state_id:str(r.state_id)})),(workspace?.members||[]).map(m=>({user_id:str(m.user_id),level:str(m.level),state_id:str(m.state_id)||null,branch_id:str(m.branch_id)||null,organization_id:str(m.organization_id),status:str(m.status)||null})),data,now);
  const directoryMembers=(workspace?.members||[]).filter(m=>section==="people"?m.level==="employee":m.level!=="employee").filter(m=>section!=="people"||[m.full_name,m.email,m.user_id].join(" ").toLowerCase().includes(memberSearch.toLowerCase()));
  const upcoming=data.events.filter(e=>e.companyId===user.companyId&&e.status==="published"&&Date.parse(e.startsAt)>now).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt));
- const registered=new Set(data.registrations.filter(r=>r.userId===user.id&&r.status==="going").map(r=>r.eventId));
+
  const verified=[...(workspace?.contributions||[])].sort((a,b)=>Date.parse(str(b.starts_at))-Date.parse(str(a.starts_at)));
- const nextEvents=upcoming.filter(e=>registered.has(e.id));
- const hours=verified.reduce((sum,r)=>sum+Number(r.volunteer_minutes||0),0)/60;
- const [showAllContributions,setShowAllContributions]=useState(false);
+
+
+
  async function submit(e:React.FormEvent){
   e.preventDefault();setBusy(true);setIssue("");setSuccess("");setCredentials(null);
    if(!activeAction){setBusy(false);return;}
@@ -59,14 +59,8 @@ export default function V3Workspace({user,data,remote,now,onEvent,onSave,hash,se
  if(section==="attendance"&&!remote&&(countryAdmin||stateAdmin))return <EventAttendance user={user} data={data} now={now} onSave={onSave}/>;
  if(section==="attendance"&&remote&&(countryAdmin||stateAdmin))return <RemoteEventAttendance user={user} data={data} now={now} scope={scope||null} members={workspace?.members||[]} marks={workspace?.attendanceMarks||[]} extras={workspace?.attendanceExtras||[]} submissions={workspace?.attendanceSubmissions||[]} onRefresh={load}/>;
  if(section==="hierarchy"&&countryAdmin&&!remote)return <CountryHierarchy user={user} data={data} onSave={onSave} hash={hash}/>;
+ if(section==="home"&&user.role==="employee"&&!stateAdmin)return <EmployeeDashboard user={user} data={remote&&workspace?.attendanceMarks?{...data,v3:{...(data.v3||{countries:[],states:[],branches:[],members:[],contributions:[]}),attendanceMarks:workspace.attendanceMarks.filter(m=>m.status==="present"||m.status==="absent").map(m=>({eventId:m.event_id,userId:m.user_id,status:m.status as "present"|"absent",updatedBy:"",updatedAt:""}))}}:data} verified={verified} available={!!workspace} now={now} onEvent={onEvent} onBrowse={onBrowse}/>;
  return <section className="ep-panel v3-workspace">
-  {section==="home"&&user.role==="employee"&&!stateAdmin&&<><div className="ed-eyebrow">MY VOLUNTEERING JOURNEY</div><h2>My impact dashboard</h2>
-   <div className="v3-metrics"><div><strong>{workspace?verified.length:"—"}</strong><span>Verified events attended</span></div><div><strong>{workspace?Number(hours.toFixed(2)):"—"}</strong><span>Verified volunteer hours</span></div><div><strong>{upcoming.filter(e=>registered.has(e.id)).length}</strong><span>Upcoming registrations</span></div></div>
-   {!workspace&&<p>Verified attendance is unavailable. Registrations are not counted as attendance.</p>}
-   <ImpactCharts data={data} userId={user.id} companyId={user.companyId} verified={verified} available={!!workspace} now={now}/>
-   <h3>My next registered events</h3>{nextEvents.length?<div className="v3-list">{nextEvents.slice(0,5).map(e=><button type="button" key={e.id} onClick={()=>onEvent(e.id)}><strong>{e.title}</strong><span>{new Date(e.startsAt).toLocaleDateString()} · {registered.has(e.id)?"Registered":"Explore event"}</span></button>)}</div>:<p>No upcoming registrations. Find opportunities under Events.</p>}
-   {verified.length>0&&<><h3>My verified contributions</h3><div className="v3-list">{(showAllContributions?verified:verified.slice(0,6)).map(r=><div key={str(r.id)}><strong>{r.title} · {Number((Number(r.volunteer_minutes)/60).toFixed(2))} hours</strong><span>{new Date(str(r.starts_at)).toLocaleDateString("en-IN")} · {r.contribution||"Attendance verified"}</span></div>)}</div>{verified.length>6&&<button type="button" className="ep-button secondary" onClick={()=>setShowAllContributions(x=>!x)}>{showAllContributions?"Show recent contributions":"Show all "+verified.length+" contributions"}</button>}</>}
-  </>}
   {section==="home"&&stateAdmin&&<><div className="ed-eyebrow">YOUR STATE · DAILY OPERATIONS</div><h2>State dashboard</h2><p className="ep-hint">The numbers below reflect your assigned state. Event registrations do not count as verified attendance.</p>
    <div className="cc-kpi-grid"><div className="cc-kpi"><span>Attendance to verify</span><strong>{attendance.filter(r=>r.attendance_status?r.attendance_status==="unmarked":r.volunteer_minutes===null).length}</strong><small>Completed-event records needing review</small></div><div className="cc-kpi"><span>Upcoming company events</span><strong>{upcoming.length}</strong><small>Published and scheduled</small></div><div className="cc-kpi"><span>Employees in your state</span><strong>{overview.total}</strong><small>Within your assigned locations</small></div><div className="cc-kpi"><span>Registered this month</span><strong>{overview.registeredThisMonth}</strong><small>Unique employees with an event registration</small></div></div>
    <div className="cc-card-heading"><h3>Upcoming events</h3><span className="ep-hint">Select an event to view details</span></div>
