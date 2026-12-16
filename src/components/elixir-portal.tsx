@@ -7,19 +7,24 @@ import PublicLanding from "@/components/public-landing";
 import {SDG_NAMES,eventGoal} from "@/lib/employee-impact";
 import {previewActor} from "@/lib/v3-preview";
 import {navigationForLevel} from "@/lib/v3-navigation";
-import {invalidateV3Workspace} from "@/lib/v3-client-cache";
+import {invalidateV3Workspace,fetchV3Workspace} from "@/lib/v3-client-cache";
+import {fetchPortalSnapshot,invalidatePortalSnapshot} from "@/lib/portal-client-cache";
 import {createDemoData,DEMO_DATA_VERSION} from "@/lib/demo-data";
 import {GoingFaces, EventCover} from "@/components/event-discovery";
-import EmployeeEvents from "@/components/employee-events";
-import EventsWorkspace from "@/components/events-workspace";
 import dynamic from "next/dynamic";
+const LoadingWorkspace=()=> <section className="ep-panel" aria-busy="true" role="status"><p>Loading workspace…</p></section>;
+const EmployeeEvents=dynamic(()=>import("@/components/employee-events"),{loading:LoadingWorkspace});
+const EventsWorkspace=dynamic(()=>import("@/components/events-workspace"),{loading:LoadingWorkspace});
 const V3Workspace=dynamic(()=>import("@/components/v3-workspace"),{loading:()=> <section className="ep-panel" aria-busy="true"><p>Opening team workspace…</p></section>});
 const SpeakerGallery=dynamic(()=>import("@/components/speaker-gallery").then(m=>m.SpeakerGallery),{loading:()=> <div className="ep-hint">Loading speaker cards…</div>});
 import {CompanyOverview,WorkspaceHeading,WorkspaceSection} from "@/components/admin-workspace";
-import RoleDashboard from "@/components/role-dashboard";
-import {CompanyDirectory,PeopleDirectory,AccountDirectory,InvitationDirectory} from "@/components/admin-directory";
-import CompanyApplicationsAdmin from "@/components/company-applications-admin";
-import {EmployeeEditor} from "@/components/employee-editor";
+const RoleDashboard=dynamic(()=>import("@/components/role-dashboard"),{loading:LoadingWorkspace});
+const CompanyDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.CompanyDirectory),{loading:LoadingWorkspace});
+const PeopleDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.PeopleDirectory),{loading:LoadingWorkspace});
+const AccountDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.AccountDirectory),{loading:LoadingWorkspace});
+const InvitationDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.InvitationDirectory),{loading:LoadingWorkspace});
+const CompanyApplicationsAdmin=dynamic(()=>import("@/components/company-applications-admin"),{loading:LoadingWorkspace});
+const EmployeeEditor=dynamic(()=>import("@/components/employee-editor").then(m=>m.EmployeeEditor),{loading:LoadingWorkspace});
 import {PersonAvatar} from "@/components/person-avatar";
 import {optimizeLocalAvatar,optimizePngAvatar,MAX_AVATAR_SOURCE_BYTES} from "@/lib/avatar-optimization";
 import {EventQuickActions} from "@/components/event-quick-actions";
@@ -341,10 +346,9 @@ export default function ElixirPortal(){
         setData(restored);setSession(savedSession);setNow(Date.now());setReady(true);return;
       }
       try{
-        const response=await fetch("/api/portal",{cache:"no-store"});
-        const payload=await response.json();
+        const {ok,payload}=await fetchPortalSnapshot();
         setRemote(true);
-        if(!response.ok || payload.enabled!==true){
+        if(!ok || payload.enabled!==true){
           setRemoteError(payload.error||"The PostgreSQL portal is not configured. Contact the platform administrator.");
           setReady(true);return;
         }
@@ -361,36 +365,41 @@ export default function ElixirPortal(){
     });
   },[]);
   useEffect(()=>{if(remote||!session)return;const timer=window.setInterval(()=>setNow(Date.now()),30000);return ()=>window.clearInterval(timer);},[remote,session]);
+  const requestRevision=useRef(0),activeWrites=useRef(0);
   // Refresh the database feed while employees are signed in so newly
   // published events also reach the reminder bell without reloading.
   useEffect(()=>{
     if(!remote||!session)return;
-    const timer=window.setInterval(()=>{
-      if(document.visibilityState!=="visible")return;
-      void fetch("/api/portal",{cache:"no-store"}).then(async r=>{
-        if(!r.ok)return;
-        const payload=await r.json();
+    let disposed=false,running=false,lastAttempt=Date.now();
+    const refresh=async()=>{
+      if(disposed||running||activeWrites.current||document.visibilityState!=="visible"||Date.now()-lastAttempt<55_000)return;
+      lastAttempt=Date.now();running=true;const revision=requestRevision.current;
+      try{
+        const {ok,payload}=await fetchPortalSnapshot();
+        if(disposed||revision!==requestRevision.current||activeWrites.current||!ok)return;
         if(payload.enabled&&payload.currentId===session&&payload.data){
-          setData(payload.data);
-          setNow(Date.now());
+          setData(payload.data);setNow(Date.now());
+          setRemoteRole(payload.accessLevel||null);setRemoteStateId(payload.accessStateId||null);setRemoteCountryCode(payload.accessCountryCode||null);
         }
-      }).catch(()=>{});
-    },60_000);
-    return ()=>window.clearInterval(timer);
+      }catch{}finally{running=false;}
+    };
+    const timer=window.setInterval(()=>void refresh(),60_000);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{disposed=true;window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
   },[remote,session]);
   const remoteRequest=async(action:string,args:Record<string,unknown>={}):Promise<{error?:string;data?:PortalData;currentId?:string;message?:string;accessLevel?:"root"|"country_admin"|"state_admin"|"employee";accessStateId?:string|null;accessCountryCode?:string|null}>=>{
+    activeWrites.current++;requestRevision.current++;invalidatePortalSnapshot();
     try{
       const r=await fetch("/api/portal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,args}),cache:"no-store"});
       const result=await r.json();
       if(!r.ok)return {error:result.error||"Request failed"};
       return result;
-    }catch{return {error:"Unable to reach the database server"};}
+    }catch{return {error:"Unable to reach the database server"};}finally{activeWrites.current--;requestRevision.current++;invalidatePortalSnapshot();}
   };
   const remoteRefresh=async()=>{
     try{
-      const r=await fetch("/api/portal",{cache:"no-store"});
-      const json=await r.json();
-      if(r.ok&&json.data){setData(json.data);setRemoteRole(json.accessLevel||null);setRemoteStateId(json.accessStateId||null);setRemoteCountryCode(json.accessCountryCode||null);setSession(json.currentId||null);return true;}
+      const {ok,payload:json}=await fetchPortalSnapshot();
+      if(ok&&json.data){setData(json.data);setRemoteRole(json.accessLevel||null);setRemoteStateId(json.accessStateId||null);setRemoteCountryCode(json.accessCountryCode||null);setSession(json.currentId||null);return true;}
     }catch{}
     return false;
   };
@@ -423,9 +432,7 @@ export default function ElixirPortal(){
   useEffect(()=>{
     if(!remote||current?.role!=="platform_admin"||view!=="invitations")return;
     let active=true;
-    void fetch("/api/v3",{cache:"no-store"}).then(async response=>{
-      if(!response.ok)throw Error("Country list unavailable");
-      const payload=await response.json();
+    void fetchV3Workspace<{countries?:{organization_id:string;code:string;name:string}[]}>().then(payload=>{
       if(active)setInviteCountries(Array.isArray(payload.countries)?payload.countries:[]);
     }).catch(()=>{if(active)setInviteCountries([]);});
     return()=>{active=false;};
