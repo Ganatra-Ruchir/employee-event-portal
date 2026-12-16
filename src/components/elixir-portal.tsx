@@ -108,85 +108,76 @@ function googleCalendarUrl(event:PortalEvent){
     details:event.summary,location:event.format==="online"?"Online":event.location});
   return "https://calendar.google.com/calendar/render?"+params.toString();
 }
-function EventEditor({event,data,onSave,onBack}:{event:PortalEvent;data:PortalData;onSave:(event:PortalEvent)=>void;onBack:()=>void}){
+function EventEditor({event,data,onSave,onBack}:{event:PortalEvent;data:PortalData;onSave:(event:PortalEvent)=>Promise<string|null>;onBack:()=>void}){
   const [form,setForm]=useState<PortalEvent>({...event});
-  const [error,setErrorText]=useState("");
-  const errorRef=useRef<HTMLDivElement>(null);
-  const isNew=!data.events.some(e=>e.id===event.id);
-  const dirty=JSON.stringify(form)!==JSON.stringify(event);
-  // Show the problem where the user is looking: scroll the message into view instead of leaving it below the fold.
-  const setError=(message:string)=>{setErrorText(message);if(message)window.setTimeout(()=>errorRef.current?.scrollIntoView({behavior:"smooth",block:"center"}),0);};
-  const leave=()=>{if(dirty&&!window.confirm("Discard your unsaved changes to this event?"))return;onBack();};
-  const [nowInput]=useState(()=>toInput(new Date(Date.now()+60_000).toISOString()));
+  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[uploading,setUploading]=useState(false);
+  const [advanced,setAdvanced]=useState(!event.contactEmail),errorRef=useRef<HTMLDivElement>(null);
+  const confirm=useConfirm(),isNew=!data.events.some(e=>e.id===event.id);
+  const started=!isNew&&Date.parse(event.startsAt)<=Date.now(),published=!isNew&&event.status==="published";
+  const dirty=JSON.stringify(form)!==JSON.stringify(event),booked=activeRegistrations(event.id,data).length;
   const update=<K extends keyof PortalEvent>(key:K,value:PortalEvent[K])=>setForm(old=>({...old,[key]:value}));
+  const fail=(message:string)=>{setError(message);requestAnimationFrame(()=>errorRef.current?.focus());};
+  async function leave(){if(busy||uploading)return;if(dirty&&!(await confirm({title:"Discard unsaved changes?",message:"Your event changes have not been saved.",confirmLabel:"Discard changes",danger:true})).confirmed)return;onBack();}
+  const [nowInput]=useState(()=>toInput(new Date(Date.now()+60_000).toISOString()));
+  function dateChange(key:"startsAt"|"endsAt"|"deadline",value:string){const ms=Date.parse(value);update(key,Number.isFinite(ms)?new Date(ms).toISOString():"");}
   async function uploadBanner(file?:File){
-    if(!file)return;
-    setError("");
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setError("Choose a JPG, PNG or WebP image.");return;}
-    if(file.size>5*1024*1024){setError("Banner must be no larger than 5 MB.");return;}
-    try{
-      const image=await createImageBitmap(file);
-      const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=675;
-      const ctx=canvas.getContext("2d");if(!ctx)throw Error("Image processor unavailable");
-      const scale=Math.max(canvas.width/image.width,canvas.height/image.height);
-      const w=image.width*scale,h=image.height*scale;
-      ctx.drawImage(image,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
-      image.close();
-      const processed=canvas.toDataURL("image/webp",0.78);
-      // Browser storage limits are smaller than an actual media backend.
-      if(processed.length>1_800_000)throw Error("Image is too large for this browser draft.");
-      update("bannerDataUrl",processed);
-    }catch(e){setError(e instanceof Error?e.message:"Unable to process this image.");}
+   if(!file||busy||uploading)return;setError("");
+   if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){fail("Choose a JPG, PNG or WebP image up to 5 MB.");return;}
+   setUploading(true);
+   try{const image=await createImageBitmap(file);try{const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=675;const ctx=canvas.getContext("2d");if(!ctx)throw Error("Image processor unavailable");const scale=Math.max(1200/image.width,675/image.height),w=image.width*scale,h=image.height*scale;ctx.drawImage(image,(1200-w)/2,(675-h)/2,w,h);const result=canvas.toDataURL("image/webp",.78);if(result.length>1800000)throw Error("Image is too large.");update("bannerDataUrl",result);}finally{image.close();}}catch(e){fail(e instanceof Error?e.message:"Unable to process image.");}finally{setUploading(false);}
   }
-  function submit(e:React.FormEvent){
-    e.preventDefault();
+  async function submit(e:React.FormEvent<HTMLFormElement>){
+    e.preventDefault();if(busy||uploading)return;
+    const intent=(e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+    const status:EventStatus=published||intent==="published"?"published":"draft";
     const start=new Date(form.startsAt),end=new Date(form.endsAt),deadline=form.deadline?new Date(form.deadline):null;
-    if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||(deadline&&!Number.isFinite(deadline.getTime()))){setError("Enter valid event dates and times.");return;}
-    if(end.getTime()<=start.getTime()){setError("The end time must be after the start time.");return;}
-    if(deadline&&deadline.getTime()>start.getTime()){setError("Registration must close before the event starts.");return;}
-    const startMoved=isNew||start.toISOString()!==new Date(event.startsAt).toISOString();
-    if(startMoved&&start.getTime()<=Date.now()){setError("The event start time must be in the future.");return;}
-    if(deadline&&deadline.toISOString()!==(event.deadline?new Date(event.deadline).toISOString():"")&&deadline.getTime()<=Date.now()){setError("The registration deadline must be in the future.");return;}
-    setError("");
-    const next={...form,title:form.title.trim(),location:form.location.trim(),
-      summary:form.description.trim().replace(/\s+/g," ").slice(0,180),
-      bannerAlt:form.title.trim()+" event banner",
-      speakers:(form.speakers||[]).map(s=>({...s,name:s.name.trim(),jobTitle:s.jobTitle.trim(),company:s.company.trim(),talkTitle:s.talkTitle.trim(),bio:s.bio.trim(),photoAlt:s.photoDataUrl?(s.name.trim()?s.name.trim()+" speaker photo":"Speaker photo"):""})),
-      startsAt:start.toISOString(),endsAt:end.toISOString(),
-      deadline:deadline?deadline.toISOString():""};
-    const issue=validateEvent(next,data);
-    if(issue){setError(issue);return;}
-    onSave(next);
+    if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||deadline&&!Number.isFinite(deadline.getTime())){fail("Enter valid dates and times.");return;}
+    if(end<=start){fail("End time must be after start time.");return;}
+    if(deadline&&deadline>start){setAdvanced(true);fail("Registration deadline must be before the event starts.");return;}
+    if((isNew||start.getTime()!==Date.parse(event.startsAt))&&start.getTime()<=Date.now()){fail("Start time must be in the future.");return;}
+    if(started&&(start.getTime()!==Date.parse(event.startsAt)||end.getTime()!==Date.parse(event.endsAt))){fail("An event that has started cannot change its dates.");return;}
+    if(status==="published"&&!published&&start.getTime()<=Date.now()){fail("Move the draft to a future date before publishing.");return;}
+    if(deadline&&deadline.getTime()!==Date.parse(event.deadline)&&deadline.getTime()<=Date.now()){setAdvanced(true);fail("Registration deadline must be in the future.");return;}
+    const next:PortalEvent={...form,status,title:form.title.trim(),description:form.description.trim(),location:form.location.trim(),onlineLink:form.format==="in_person"?"":form.onlineLink.trim(),contactEmail:form.contactEmail.trim(),summary:form.description.trim().replace(/\s+/g," ").slice(0,180),bannerAlt:form.title.trim()+" event banner",startsAt:start.toISOString(),endsAt:end.toISOString(),deadline:deadline?deadline.toISOString():""};
+    const issue=validateEvent(next,data);if(issue){if(!emailOk(next.contactEmail))setAdvanced(true);fail(issue);return;}
+    setBusy(true);setError("");try{const failure=await onSave(next);if(failure)fail(failure);}catch{fail("Unable to save event. Try again.");}finally{setBusy(false);}
   }
-  return <div>
-    <button className="ep-back" type="button" onClick={leave}><ArrowLeft size={16}/> Back</button>
-    <WorkspaceHeading eyebrow={form.stateId?"STATE EVENT MANAGEMENT":"COMPANY EVENT MANAGEMENT"} title={isNew?"Create event":"Edit event"} description="Set up event details, timing and registration, then save or publish."/>
-    <form className="ep-panel ep-form" onSubmit={submit}>
-      <h2>Event information</h2>
-      <FormRow label="Event banner (optional, JPG/PNG/WebP up to 5 MB)"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void uploadBanner(e.target.files?.[0])}/></FormRow>
-      {form.bannerDataUrl&&<div className="ep-banner-preview"><Image src={form.bannerDataUrl} width={600} height={338} unoptimized alt={form.title.trim()?form.title.trim()+" event banner":"Event banner preview"}/><Action kind="secondary" onClick={()=>update("bannerDataUrl",undefined)}>Remove banner</Action></div>}
-      <FormRow label="Event title"><input required minLength={3} maxLength={160} value={form.title} onChange={e=>update("title",e.target.value)}/></FormRow>
-      <FormRow label="Description"><textarea required rows={5} value={form.description} onChange={e=>update("description",e.target.value)}/></FormRow>
-      <div className="ep-form-grid">
-        <FormRow label="Category"><select value={form.category} onChange={e=>update("category",e.target.value)}>{CATEGORIES.map(x=><option key={x}>{x}</option>)}</select></FormRow>
-        <FormRow label="Format"><select value={form.format} onChange={e=>update("format",e.target.value as EventFormat)}><option value="in_person">In person</option><option value="online">Online</option><option value="hybrid">Hybrid</option></select></FormRow>
+  return <div className="evs-compact-event-editor">
+   <div className="evs-editor-head"><button className="ep-back" type="button" disabled={busy||uploading} onClick={()=>void leave()}><ArrowLeft size={16}/> Back</button><div><h1>{isNew?"Create event":"Edit event"}</h1><span className="ep-hint">{isNew?"Event setup":event.title}</span></div>{!isNew&&<Chip tone={published?"green":"neutral"}>{published?"Published":"Draft"}</Chip>}</div>
+   <form className="ep-panel ep-form evs-event-form" onSubmit={submit}>
+    <fieldset disabled={busy||uploading} className="evs-event-fields">
+     <section className="evs-event-form-section"><h2>Event details</h2>
+      <FormRow label="Event title"><input required minLength={3} maxLength={160} placeholder="e.g. Community tree planting" value={form.title} onChange={e=>update("title",e.target.value)}/></FormRow>
+      <FormRow label="Description"><textarea required rows={3} placeholder="What will volunteers do?" value={form.description} onChange={e=>update("description",e.target.value)}/></FormRow>
+      <div className="evs-event-form-grid">
+       <FormRow label="Category"><select value={form.category} onChange={e=>update("category",e.target.value)}>{CATEGORIES.map(x=><option key={x}>{x}</option>)}</select></FormRow>
+       <FormRow label="Format"><select value={form.format} onChange={e=>update("format",e.target.value as EventFormat)}><option value="in_person">In person</option><option value="online">Online</option><option value="hybrid">Hybrid</option></select></FormRow>
       </div>
-      <FormRow label="Primary sustainable development goal (SDG)"><select value={eventGoal(form)||0} onChange={e=>update("primarySdg",Number(e.target.value))}><option value={0}>Not assigned</option>{SDG_NAMES.map((name,i)=><option key={i} value={i+1}>SDG {i+1} — {name}</option>)}</select></FormRow>
-      {form.format!=="online"&&<FormRow label="Venue or address"><input required value={form.location} onChange={e=>update("location",e.target.value)}/></FormRow>}
-      {form.format!=="in_person"&&<FormRow label="Online meeting link (HTTPS)"><input type="url" required value={form.onlineLink} onChange={e=>update("onlineLink",e.target.value)} placeholder="https://example.com/meeting"/></FormRow>}
-      <div className="ep-form-grid">
-        <FormRow label="Start date and time"><input required type="datetime-local" min={isNew?nowInput:undefined} value={toInput(form.startsAt)} onChange={e=>update("startsAt",e.target.value?new Date(e.target.value).toISOString():"")}/></FormRow>
-        <FormRow label="End date and time"><input required type="datetime-local" value={toInput(form.endsAt)} onChange={e=>update("endsAt",e.target.value?new Date(e.target.value).toISOString():"")}/></FormRow>
-        <FormRow label="Maximum participants"><input required min={1} max={100000} type="number" value={form.capacity} onChange={e=>update("capacity",Number(e.target.value))}/></FormRow>
-        <FormRow label="Registration deadline (optional)"><input type="datetime-local" value={toInput(form.deadline)} onChange={e=>update("deadline",e.target.value?new Date(e.target.value).toISOString():"")}/></FormRow>
+      {form.format!=="online"&&<FormRow label="Venue or address"><input required maxLength={300} placeholder="Location" value={form.location} onChange={e=>update("location",e.target.value)}/></FormRow>}
+      {form.format!=="in_person"&&<FormRow label="Meeting link"><input type="url" required value={form.onlineLink} onChange={e=>update("onlineLink",e.target.value)} placeholder="https://…"/></FormRow>}
+     </section>
+     <section className="evs-event-form-section"><div className="evs-event-section-head"><h2>Schedule & capacity</h2><small>Local time</small></div>
+      <div className="evs-event-form-grid">
+       <FormRow label="Starts"><input required disabled={started} type="datetime-local" min={isNew?nowInput:undefined} value={toInput(form.startsAt)} onChange={e=>dateChange("startsAt",e.target.value)}/></FormRow>
+       <FormRow label="Ends"><input required disabled={started} type="datetime-local" value={toInput(form.endsAt)} onChange={e=>dateChange("endsAt",e.target.value)}/></FormRow>
       </div>
-      <label className="ep-check"><input type="checkbox" checked={form.waitlistEnabled!==false} onChange={e=>update("waitlistEnabled",e.target.checked)}/> Allow a waitlist when the event is full</label>
-      <FormRow label="Organiser contact email"><input type="email" required value={form.contactEmail} onChange={e=>update("contactEmail",e.target.value)}/></FormRow>
-      <FormRow label="Status"><select value={form.status} onChange={e=>update("status",e.target.value as EventStatus)}><option value="draft">Draft: only admins can see it</option><option value="published">Published: employees can see and join it</option>{!isNew&&<option value="cancelled">Cancelled</option>}</select></FormRow>
-      {form.status==="cancelled"&&<FormRow label="Reason for cancellation (optional)"><textarea rows={2} value={form.cancellationReason} onChange={e=>update("cancellationReason",e.target.value)}/></FormRow>}
-      {error&&<div className="ep-error" role="alert" ref={errorRef}>{error}</div>}
-      <div className="ep-actions"><Action kind="secondary" onClick={leave}>Discard</Action><Action type="submit">{form.status==="published"?"Save and publish":"Save event"}</Action></div>
-    </form>
+      <FormRow label="Maximum participants"><input required min={Math.max(1,booked)} max={100000} type="number" step={1} value={form.capacity} onChange={e=>update("capacity",Number(e.target.value))}/></FormRow>
+      {booked>0&&<small className="ep-hint">{booked} already registered</small>}
+      {started&&<small className="ep-hint">Schedule is locked because the event has started. Other details remain editable.</small>}
+      <label className="ep-check"><input type="checkbox" checked={form.waitlistEnabled!==false} onChange={e=>update("waitlistEnabled",e.target.checked)}/> Allow waitlist</label>
+     </section>
+     <details className="evs-event-advanced" open={advanced} onToggle={e=>setAdvanced(e.currentTarget.open)}><summary>Optional settings <span>Banner, SDG, deadline, contact</span></summary>
+      <div className="evs-event-advanced-body"><div className="evs-event-form-grid">
+       <FormRow label="Registration deadline"><input type="datetime-local" value={toInput(form.deadline)} onChange={e=>dateChange("deadline",e.target.value)}/></FormRow>
+       <FormRow label="Primary SDG"><select value={eventGoal(form)||0} onChange={e=>update("primarySdg",Number(e.target.value))}><option value={0}>Not assigned</option>{SDG_NAMES.map((name,i)=><option key={i} value={i+1}>SDG {i+1} — {name}</option>)}</select></FormRow>
+       <FormRow label="Organiser email"><input type="email" value={form.contactEmail} maxLength={254} onChange={e=>update("contactEmail",e.target.value)}/></FormRow>
+       <FormRow label="Event banner (up to 5 MB)"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void uploadBanner(e.target.files?.[0])}/></FormRow>
+      </div>{form.bannerDataUrl&&<div className="evs-event-banner"><Image src={form.bannerDataUrl} width={280} height={158} unoptimized alt="Event banner preview"/><Action kind="secondary" onClick={()=>update("bannerDataUrl","")}>Remove banner</Action></div>}</div>
+     </details>
+    </fieldset>
+    {error&&<div className="ep-error" role="alert" ref={errorRef} tabIndex={-1}>{error}</div>}
+    <div className="evs-event-form-footer"><button type="button" className="ep-button secondary" disabled={busy||uploading} onClick={()=>void leave()}>Cancel</button><div>{published?<button type="submit" value="published" className="ep-button primary" disabled={busy||uploading}>{busy?"Saving…":"Save changes"}</button>:<><button type="submit" value="draft" className="ep-button secondary" disabled={busy||uploading}>{busy?"Saving…":"Save draft"}</button><button type="submit" value="published" className="ep-button primary" disabled={busy||uploading}>Publish event</button></>}</div></div>
+   </form>
   </div>;
 }
 function CompanyEditor({company,data,onSave,onBack}:{company?:Company;data:PortalData;onSave:(company:Company)=>void;onBack:()=>void}){
@@ -459,8 +450,8 @@ function PortalApplication(){
   const assignedEventState=isStateAdmin&&current?(remote?remoteStateId:previewActor(current,data).scope?.state_id||null):null;
   const canManageEvent=(event:PortalEvent)=>Boolean(
    current?.role==="company_admin"&&current.companyId===event.companyId&&
-    (!remote||remoteCountryCode&&(event.countryCode===remoteCountryCode||!event.countryCode&&event.createdBy===current.id))||
-   isStateAdmin&&assignedEventState&&event.stateId===assignedEventState&&event.companyId===current?.companyId
+    (!remote||remoteRole==="country_admin"&&remoteCountryCode&&(event.countryCode===remoteCountryCode||!event.countryCode&&(event.createdBy===current.id||!!event.stateId)))||
+   isStateAdmin&&assignedEventState&&event.stateId===assignedEventState&&event.companyId===current?.companyId&&(!remote||!event.countryCode||event.countryCode===remoteCountryCode)
   );
   const effectiveLevel=current?(remote?remoteRole||"employee":previewActor(current,data).level):"employee";
   const roleNavigation=navigationForLevel(effectiveLevel);
@@ -558,14 +549,14 @@ function PortalApplication(){
     invalidateV3Workspace();setRemoteRole(null);setRemoteStateId(null);setRemoteCountryCode(null);setSession(null);setSignedOut(false);setShowAuth(false);setResetResult(null);try{localStorage.removeItem(SESSION);}catch{}setView("home");window.history.replaceState(null,"","/");
   }
 
-  function saveEvent(e:PortalEvent){
+  async function saveEvent(e:PortalEvent):Promise<string|null>{
     // openEvent() clears notices, so the confirmation is set after navigating to the saved event.
-    if(remote){void (async()=>{if(await remoteAction("saveEvent",{event:e},"")){setEditingEvent(null);openEvent(e.id);setNotice(e.status==="published"?"Event saved and published.":e.status==="draft"?"Draft saved. Only admins can see it until you publish it.":"Event saved.");}})();return;}
-    if(!current?.companyId||e.companyId!==current.companyId||!(current.role==="company_admin"||isStateAdmin&&assignedEventState&&(!e.stateId||e.stateId===assignedEventState)&&(!data.events.some(x=>x.id===e.id)||data.events.some(x=>x.id===e.id&&x.stateId===assignedEventState)))){flash("Permission denied.");return;}
+    if(remote){const result=await remoteRequest("saveEvent",{event:e});if(result.error)return result.error;invalidateV3Workspace();if(result.data)setData(result.data);else if(!await remoteRefresh())return "Saved but could not refresh. Reload the page before editing again.";setEditingEvent(null);openEvent(e.id);setNotice(e.status==="published"?"Event saved.":"Draft saved.");return null;}
+    if(!current?.companyId||e.companyId!==current.companyId||!(current.role==="company_admin"||isStateAdmin&&assignedEventState&&(!e.stateId||e.stateId===assignedEventState)&&(!data.events.some(x=>x.id===e.id)||data.events.some(x=>x.id===e.id&&x.stateId===assignedEventState)))){return "Permission denied.";}
     if(isStateAdmin&&assignedEventState)e={...e,stateId:assignedEventState};
     const existing=data.events.some(x=>x.id===e.id);
     const next={...data,events:existing?data.events.map(x=>x.id===e.id?e:x):[...data.events,e]};
-    if(save(promoteWaitlistLocally(e,next))){setEditingEvent(null);openEvent(e.id);flash(existing?"Event updated.":"Event created.");}
+    if(save(promoteWaitlistLocally(e,next))){setEditingEvent(null);openEvent(e.id);flash(existing?"Event updated.":"Event created.");return null;}return "Unable to save event.";
   }
   async function modifyRegistration(event:PortalEvent,cancel:boolean){
     if(!current||activeWrites.current)return;
@@ -787,7 +778,7 @@ function PortalApplication(){
           <code>{resetResult.temporaryPassword}</code>
           <div className="ep-reset-actions"><button type="button" onClick={()=>{void navigator.clipboard.writeText(resetResult.temporaryPassword).then(()=>setNotice("Temporary password copied."),()=>setNotice("Copy the password by selecting it."));}}>Copy</button><button type="button" onClick={()=>setResetResult(null)}>Done</button></div>
         </div>}
-        {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>{if(selectedEvent&&new URLSearchParams(window.location.search).get("event")===selectedEvent)goto("event");else goto("events");}}/>}
+        {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>{setEditingEvent(null);if(data.events.some(e=>e.id===editingEvent.id))openEvent(editingEvent.id);else goto("events");}}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
         {((view==="home"||view==="achievements")&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onAchievements={()=>goto("achievements")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"home"}/></SkeletonContext.Provider> }
         {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}
@@ -796,12 +787,12 @@ function PortalApplication(){
         {view==="events"&&(current.role==="company_admin"||current.role==="platform_admin"||isStateAdmin)&&<>
           <WorkspaceHeading eyebrow={(company?.name||"COMPANY").toUpperCase()+" · EVENT MANAGEMENT"} title={current.role==="platform_admin"?"All partner events":isStateAdmin?"State events":"Manage events"} description={current.role==="platform_admin"?"Track events across partner organizations.":isStateAdmin?"Create and manage events for your assigned state. Other states are view-only.":"Plan, publish and manage events for your organization."}
             action={current.role==="company_admin"||isStateAdmin?<Action onClick={()=>{setEditingEvent({...initialEvent(current.companyId!,current.id),stateId:assignedEventState||undefined,countryCode:remote?remoteCountryCode||undefined:previewActor(current,data).scope?.country_code||undefined,contactEmail:current.email});goto("eventForm");}}><Plus size={17}/> Create event</Action>:undefined}/>
-          <EventsWorkspace events={companyEvents.filter(e=>eventAccess(current,e,data))} data={data} now={now} root={current.role==="platform_admin"} canManage={canManageEvent} onOpen={e=>openEvent(e.id)} onEdit={e=>{if(canManageEvent(e)){setEditingEvent(e);goto("eventForm");}}} onDuplicate={e=>{if(!canManageEvent(e))return;const fresh=initialEvent(e.companyId,current.id);setEditingEvent({...fresh,title:e.title+" (copy)",summary:e.summary,description:e.description,category:e.category,format:e.format,location:e.location,onlineLink:"",capacity:e.capacity,primarySdg:e.primarySdg,waitlistEnabled:e.waitlistEnabled,stateId:assignedEventState||e.stateId,countryCode:e.countryCode||remoteCountryCode||undefined,contactEmail:current.email});goto("eventForm");}} onRecurring={async(e,count,intervalDays,firstStart)=>{if(!canManageEvent(e))return false;if(!(await confirmAction({title:"Create recurring drafts?",message:"Create "+count+" scheduled draft copies. Each must be reviewed and published separately.",confirmLabel:"Create drafts"})).confirmed)return false;if(remote)return remoteAction("recurringDrafts",{eventId:e.id,count,intervalDays,firstStart},"Recurring drafts created.");try{const drafts=makeRecurringDrafts(e,{count,intervalDays,firstStart,createdBy:current.id,contactEmail:current.email,id:()=>makeId("event")});if(save({...data,events:[...data.events,...drafts]})){flash("Recurring drafts created.");return true;}}catch(e){flash(e instanceof Error?e.message:"Invalid schedule");}return false;}} onAttendance={isCountryAdmin||isStateAdmin?()=>goto("attendance"):undefined}/>
+          <EventsWorkspace events={companyEvents.filter(e=>eventAccess(current,e,data))} data={data} now={now} root={current.role==="platform_admin"} canManage={canManageEvent} onOpen={e=>openEvent(e.id)} onEdit={e=>{if(canManageEvent(e)&&e.status!=="cancelled"){setEditingEvent(e);goto("eventForm");}}} onDuplicate={e=>{if(!canManageEvent(e))return;const fresh=initialEvent(e.companyId,current.id);setEditingEvent({...fresh,title:e.title+" (copy)",summary:e.summary,description:e.description,category:e.category,format:e.format,location:e.location,onlineLink:"",capacity:e.capacity,primarySdg:e.primarySdg,waitlistEnabled:e.waitlistEnabled,stateId:assignedEventState||e.stateId,countryCode:e.countryCode||remoteCountryCode||undefined,contactEmail:current.email});goto("eventForm");}} onRecurring={async(e,count,intervalDays,firstStart)=>{if(!canManageEvent(e))return false;if(!(await confirmAction({title:"Create recurring drafts?",message:"Create "+count+" scheduled draft copies. Each must be reviewed and published separately.",confirmLabel:"Create drafts"})).confirmed)return false;if(remote)return remoteAction("recurringDrafts",{eventId:e.id,count,intervalDays,firstStart},"Recurring drafts created.");try{const drafts=makeRecurringDrafts(e,{count,intervalDays,firstStart,createdBy:current.id,contactEmail:current.email,id:()=>makeId("event")});if(save({...data,events:[...data.events,...drafts]})){flash("Recurring drafts created.");return true;}}catch(e){flash(e instanceof Error?e.message:"Invalid schedule");}return false;}} onAttendance={isCountryAdmin||isStateAdmin?()=>goto("attendance"):undefined}/>
 
         </>}
         {view==="event"&&selected&&(eventAccess(current,selected,data))&&<>
           <button className="ep-back" onClick={()=>goto("events")}><ArrowLeft size={16}/> Back to events</button>
-          <div className="ep-page-head"><div><div className="ep-event-label">{selected.category} · {selected.format.replace("_"," ")}</div><h1>{selected.title}</h1><p>{selected.summary}</p></div><Chip tone={selected.status==="published"?"green":selected.status==="cancelled"?"red":"neutral"}>{selected.status}</Chip></div>
+          <div className="ep-page-head"><div><div className="ep-event-label">{selected.category} · {selected.format.replace("_"," ")}</div><h1>{selected.title}</h1><p>{selected.summary}</p></div><div className="evs-detail-edit"><Chip tone={selected.status==="published"?"green":selected.status==="cancelled"?"red":"neutral"}>{selected.status}</Chip>{canManageEvent(selected)&&selected.status!=="cancelled"&&<button type="button" className="ep-button primary" onClick={()=>{setEditingEvent(selected);goto("eventForm");}}>Edit event</button>}</div></div>
           <EventQuickActions event={selected}/>
           {remote&&canManageEvent(selected)&&(effectiveLevel==="country_admin"||effectiveLevel==="state_admin")&&selected.status!=="cancelled"&&<CertificateTemplateEditor key={selected.id} eventId={selected.id}/>}
           {selected.status==="cancelled"&&<div className="ep-error" role="status">Event cancelled. {selected.cancellationReason||"Contact the organiser for details."}</div>}
@@ -823,7 +814,6 @@ function PortalApplication(){
                   <><Action disabled={savingAction||!!canRegister(current,selected,data)} onClick={()=>modifyRegistration(selected,false)}>{remainingPlaces(selected,data)===0?"Join waitlist":"Attend"}</Action>{canRegister(current,selected,data)&&<p className="ep-hint">{canRegister(current,selected,data)}</p>}</>}
               </div>
               {canManageEvent(selected)&&<div className="ep-compact-registration-manage">
-                <button type="button" className="ep-compact-edit" onClick={()=>{setEditingEvent(selected);goto("eventForm");}}>Edit event</button>
                 {selected.status!=="cancelled"&&<button type="button" className="ep-compact-cancel" disabled={savingAction} onClick={()=>cancelEvent(selected)}>Cancel event</button>}
               </div>}
               {waitlistedRegistrations(selected.id,data).length>0&&<small className="ep-compact-waitlist">{waitlistedRegistrations(selected.id,data).length} waitlisted</small>}
