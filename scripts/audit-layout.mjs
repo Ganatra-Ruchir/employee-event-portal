@@ -172,6 +172,11 @@ try{
   const page=await browser.newPage({viewport:{width:390,height:844}});
   await page.goto(base+route);
   await page.waitForLoadState("domcontentloaded");
+  // Initial skeletons intentionally render before hydration. Measure the final public screen.
+  if(route==="/")await page.locator(".landing-hero-main").waitFor({timeout:20000});
+  else if(route==="/apply")await page.locator(".landing-mark").waitFor({timeout:20000});
+  else if(route==="/signup"||route==="/login")await page.locator('input[autocomplete="username"]').waitFor({timeout:20000});
+  await page.locator(".evs-skeleton").waitFor({state:"detached"});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),route+": public mobile overflow");
   if(route==="/"||route==="/apply"){
    const colors=await page.evaluate(()=>{
@@ -199,6 +204,8 @@ try{
  for(const route of ["/","/apply"]){
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   await page.goto(base+route);await page.waitForLoadState("domcontentloaded");
+  await page.locator(route==="/" ? ".landing-hero-main" : ".landing-mark").waitFor({timeout:20000});
+  await page.locator(".evs-skeleton").waitFor({state:"detached"});
   await page.screenshot({path:"artifacts/client-ui/public-"+(route==="/"?"landing":"apply")+"-desktop.png",fullPage:false});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),route+": desktop overflow");
   checked++;await page.close();
