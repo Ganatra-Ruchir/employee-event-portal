@@ -9,7 +9,8 @@ import {previewActor} from "@/lib/v3-preview";
 import {navigationForLevel} from "@/lib/v3-navigation";
 import {invalidateV3Workspace} from "@/lib/v3-client-cache";
 import {createDemoData,DEMO_DATA_VERSION} from "@/lib/demo-data";
-import {DiscoverBrowse, EventTile, GoingFaces, EventCover} from "@/components/event-discovery";
+import {DiscoverBrowse, GoingFaces, EventCover} from "@/components/event-discovery";
+import EventsWorkspace from "@/components/events-workspace";
 import dynamic from "next/dynamic";
 const V3Workspace=dynamic(()=>import("@/components/v3-workspace"),{loading:()=> <section className="ep-panel" aria-busy="true"><p>Opening team workspace…</p></section>});
 const SpeakerGallery=dynamic(()=>import("@/components/speaker-gallery").then(m=>m.SpeakerGallery),{loading:()=> <div className="ep-hint">Loading speaker cards…</div>});
@@ -739,15 +740,6 @@ export default function ElixirPortal(){
   const permittedAttendees=selected?activeRegistrations(selected.id,data).map(r=>data.users.find(u=>u.id===r.userId))
      .filter((p):p is Person=>Boolean(p)&&p!.showInAttendeeLists!==false&&p!.companyId===selected.companyId):[];
   const chosenCompany=selectedCompany?data.companies.find(c=>c.id===selectedCompany):null;
-  const filteredEvents=events.filter(e=>{
-    if(current.role==="employee"&&!isStateAdmin&&e.status!=="published")return false;
-    if(search&&!(e.title+" "+e.summary+" "+e.location+" "+e.category).toLowerCase().includes(search.toLowerCase()))return false;
-    if(category!=="All"&&e.category!==category)return false;
-    if(placesOnly&&registrationState(e,data,now)!=="open")return false;
-    if(timeFilter==="Upcoming"&&new Date(e.startsAt)<new Date(now))return false;
-    if(timeFilter==="Past"&&new Date(e.startsAt)>=new Date(now))return false;
-    return true;
-  }).sort((a,b)=>new Date(a.startsAt).getTime()-new Date(b.startsAt).getTime());
 
   const companyPeople=data.users.filter(u=>u.companyId===current.companyId&&(!isCountryAdmin||remote||data.v3?.members.some(m=>m.user_id===u.id&&m.country_code===previewActor(current,data).scope?.country_code&&m.level==="employee")));
   const availableCompanies=data.companies;
@@ -800,21 +792,8 @@ export default function ElixirPortal(){
         {view==="events"&&(current.role==="company_admin"||current.role==="platform_admin"||isStateAdmin)&&<>
           <WorkspaceHeading eyebrow={(company?.name||"COMPANY").toUpperCase()+" · EVENT MANAGEMENT"} title={current.role==="platform_admin"?"All partner events":isStateAdmin?"State events":"Manage events"} description={current.role==="platform_admin"?"Track events across partner organizations.":isStateAdmin?"Create and manage events for your assigned state. Other states are view-only.":"Plan, publish and manage events for your organization."}
             action={current.role==="company_admin"||isStateAdmin?<Action onClick={()=>{setEditingEvent({...initialEvent(current.companyId!,current.id),stateId:assignedEventState||undefined,countryCode:remote?remoteCountryCode||undefined:previewActor(current,data).scope?.country_code||undefined,contactEmail:current.email});goto("eventForm");}}><Plus size={17}/> Create event</Action>:undefined}/>
-          <div className="cc-kpi-grid">
-            <div className="cc-kpi"><span>All events</span><strong>{companyEvents.length}</strong><small>Within accessible organizations</small></div>
-            <div className="cc-kpi"><span>Upcoming</span><strong>{companyEvents.filter(e=>e.status==="published"&&new Date(e.startsAt).getTime()>=now).length}</strong><small>Published future events</small></div>
-            <div className="cc-kpi"><span>Completed</span><strong>{companyEvents.filter(e=>e.status==="published"&&new Date(e.endsAt).getTime()<now).length}</strong><small>Past published events</small></div>
-            <div className="cc-kpi"><span>Registrations</span><strong>{data.registrations.filter(r=>r.status==="going"&&companyEvents.some(e=>e.id===r.eventId)).length}</strong><small>Confirmed registrations, not attendance</small></div>
-          </div>
-          <div className="aw-browse-bar"><strong>{filteredEvents.length} events</strong><button className="ed-search-toggle" type="button" aria-expanded={searchOpen} onClick={()=>setSearchOpen(v=>!v)}>{searchOpen?<X size={19}/>:<Search size={19}/>}<span>{searchOpen?"Close filters":"Search & filters"}</span></button></div>
-          {searchOpen&&<div className="ep-filters aw-filter-panel">
-            <FormRow label="Search events"><div className="ep-search"><Search size={18}/><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search titles, places and categories"/></div></FormRow>
-            <FormRow label="Time period"><select value={timeFilter} onChange={e=>setTimeFilter(e.target.value)}><option>Upcoming</option><option>Past</option><option>All</option></select></FormRow>
-            <FormRow label="Category"><select value={category} onChange={e=>setCategory(e.target.value)}><option>All</option>{CATEGORIES.map(c=><option key={c}>{c}</option>)}</select></FormRow>
-            <label className="ep-check"><input type="checkbox" checked={placesOnly} onChange={e=>setPlacesOnly(e.target.checked)}/> Spots available</label>
-            <button className="aw-clear" onClick={()=>{setSearch("");setCategory("All");setPlacesOnly(false);setTimeFilter("Upcoming");}}>Clear</button>
-          </div>}
-          {filteredEvents.length?<div className="ed-tile-grid">{filteredEvents.map(e=><EventTile key={e.id} event={e} data={data} now={now} showHost={current.role==="platform_admin"} onOpen={event=>openEvent(event.id)}/>)}</div>:<EmptyState title="No matching events" description="Try another search or filter."/>}
+          <EventsWorkspace events={companyEvents.filter(e=>eventAccess(current,e,data))} data={data} now={now} root={current.role==="platform_admin"} canManage={canManageEvent} onOpen={e=>openEvent(e.id)} onEdit={e=>{if(canManageEvent(e)){setEditingEvent(e);goto("eventForm");}}} onDuplicate={e=>{if(!canManageEvent(e))return;const fresh=initialEvent(e.companyId,current.id);setEditingEvent({...fresh,title:e.title+" (copy)",summary:e.summary,description:e.description,category:e.category,format:e.format,location:e.location,onlineLink:"",capacity:e.capacity,primarySdg:e.primarySdg,waitlistEnabled:e.waitlistEnabled,stateId:assignedEventState||e.stateId,countryCode:e.countryCode||remoteCountryCode||undefined,contactEmail:current.email});goto("eventForm");}} onAttendance={isCountryAdmin||isStateAdmin?()=>goto("attendance"):undefined}/>
+
         </>}
         {view==="event"&&selected&&(eventAccess(current,selected,data))&&<>
           <button className="ep-back" onClick={()=>goto("events")}><ArrowLeft size={16}/> Back to events</button>

@@ -19,3 +19,6 @@ Authenticated pages use all width remaining after navigation, with 14px desktop 
 
 ## Approved role workspace standard (2026-12-16)
 Use full-width top navigation, no sidebar, compact white cards, charcoal typography and green/pink Elixir accents. Dashboard data must reflect the authorized role: state managers see their own state, company admins their assigned country, root admins platform-wide scope. Role-specific dashboards include event calendars (state/company), completed registration attendance outcomes, actual verified hours, organization/location employee distribution, relevant tasks and recent registrations. Operational pages retain their own forms and tables; dashboard links route to the single management page rather than duplicating forms. Do not display illustrative counts, invented system health or fabricated impact measures. Clearly distinguish registered employees from confirmed present attendance.
+
+## Event workspace
+Use a responsive catalogue and planning column with equal-height event cards, status tabs, grid/list/calendar views, search and capacity alerts. Keep creation in the existing event form. Duplicate only authorized events into a new unsaved draft, never copy registrations, attendance, old media references or dates. Reminders are explicitly copied, not sent. CSV reports use the filtered accessible events.
