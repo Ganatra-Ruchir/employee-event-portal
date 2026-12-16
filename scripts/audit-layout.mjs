@@ -142,6 +142,8 @@ try{
      await form.getByLabel("Event title").fill("CI compact event updated");
      await form.getByRole("button",{name:"Publish event",exact:true}).click();
      await page.locator(".ep-page-head h1").filter({hasText:"CI compact event updated"}).waitFor();
+     await page.getByAltText("QR code for event registration").waitFor();
+     assert.equal(await page.getByRole("link",{name:"Download QR"}).count(),1,"Published event automatically displays registration QR");
      await page.locator(".evs-detail-edit").getByRole("button",{name:"Edit event",exact:true}).click();
      await form.getByLabel("Description").fill("Updated published event.");
      await form.getByRole("button",{name:"Save changes",exact:true}).click();
