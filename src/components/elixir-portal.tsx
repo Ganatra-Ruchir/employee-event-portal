@@ -18,6 +18,7 @@ const EventSkeleton=()=> <WorkspaceSkeleton kind="events"/>;
 const TableSkeleton=()=> <WorkspaceSkeleton kind="table"/>;
 const DashboardSkeleton=()=> <WorkspaceSkeleton kind="dashboard"/>;
 const FormSkeleton=()=> <WorkspaceSkeleton kind="form"/>;
+const CertificateTemplateEditor=dynamic(()=>import("@/components/certificate-template-editor"),{loading:FormSkeleton});
 const ProfileRecognition=dynamic(()=>import("@/components/profile-recognition"),{loading:()=> <WorkspaceSkeleton kind="achievements"/>});
 const EmployeeEvents=dynamic(()=>import("@/components/employee-events"),{loading:EventSkeleton});
 const EventsWorkspace=dynamic(()=>import("@/components/events-workspace"),{loading:EventSkeleton});
@@ -801,6 +802,7 @@ function PortalApplication(){
           <button className="ep-back" onClick={()=>goto("events")}><ArrowLeft size={16}/> Back to events</button>
           <div className="ep-page-head"><div><div className="ep-event-label">{selected.category} · {selected.format.replace("_"," ")}</div><h1>{selected.title}</h1><p>{selected.summary}</p></div><Chip tone={selected.status==="published"?"green":selected.status==="cancelled"?"red":"neutral"}>{selected.status}</Chip></div>
           <EventQuickActions event={selected}/>
+          {remote&&canManageEvent(selected)&&(effectiveLevel==="country_admin"||effectiveLevel==="state_admin")&&selected.status!=="cancelled"&&<CertificateTemplateEditor key={selected.id} eventId={selected.id}/>}
           {selected.status==="cancelled"&&<div className="ep-error" role="status">Event cancelled. {selected.cancellationReason||"Contact the organiser for details."}</div>}
           <div className="ep-detail-layout ep-event-sketch-layout">
             <div className="ep-event-sketch-main">
