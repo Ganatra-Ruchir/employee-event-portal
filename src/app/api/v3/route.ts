@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
 import {databaseEnabled,getSessionWithMembership,sqlPool,passwordHash,makeToken,logAudit} from "@/lib/db/server";
+import {validateBulkEmployees} from "@/lib/bulk-employees";
 import {certificateEligibilitySql} from "@/lib/db/certificate-eligibility";
 import {sameOrigin} from "@/lib/http";
 import {validWalkInEmployeeId,validWalkInPhone} from "@/lib/attendance-validation";
@@ -62,6 +63,7 @@ export async function POST(req:NextRequest){
   try{
    await client.query("BEGIN");
    let credentials:Record<string,string>|undefined;
+   let createdEmployees:Record<string,string>[]|undefined;
    let subject="";
    if(action==="country"&&actor.level==="root"){
     if(name.length<2||name.length>100)return fail("Enter country name");
@@ -77,6 +79,24 @@ export async function POST(req:NextRequest){
     const target=(await client.query("SELECT id FROM users WHERE email=$1 AND organization_id=$2 AND role='company_admin' AND status='active' AND verified=true FOR UPDATE",[email,org])).rows[0];
     if(!target)return fail("Create or activate the company admin first",404);
     subject=target.id;await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,level) VALUES($1,$2,$3,'country_admin')",[subject,org,country]);
+   }else if(action==="bulkProvision"||action==="bulkPreview"){
+    if(!state||!canAssign(actor,"employee",scope))return fail("Unauthorized employee assignment",403);
+    const checked=validateBulkEmployees(a.rows);if(checked.error)return fail(checked.error);
+    const location=await client.query("SELECT 1 FROM v3_states s WHERE s.id=$1 AND s.organization_id=$2 AND s.country_code=$3 AND ($4::text IS NULL OR EXISTS(SELECT 1 FROM v3_branches b WHERE b.id=$4 AND b.state_id=s.id AND b.organization_id=s.organization_id AND b.country_code=s.country_code))",[state,org,country,branch]);
+    if(!location.rowCount)return fail("Invalid state or branch",403);
+    const domains=await client.query("SELECT domain FROM organization_domains WHERE organization_id=$1",[org]),allowed=new Set(domains.rows.map(r=>r.domain.toLowerCase()));
+    if(checked.rows.some(r=>!allowed.has(r.email.split("@")[1])))return fail("All employees must use an approved company domain",403);
+    const duplicates=await client.query("SELECT lower(email) AS email FROM users WHERE lower(email)=ANY($1::text[])",[checked.rows.map(r=>r.email)]);
+    if(duplicates.rowCount)return fail("An account in this batch already exists. No accounts were created.",409);
+    if(action==="bulkPreview"){await client.query("ROLLBACK");return reply({success:true,count:checked.rows.length});}
+    createdEmployees=[];
+    for(const row of checked.rows){
+     const id="EMP-"+randomUUID().toUpperCase(),temporaryPassword=makeToken().slice(0,24);
+     await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status,must_change_password,v3_temporary_password_expires_at) VALUES($1,$2,$3,$4,$5,'employee',$6,true,'active',true,now()+interval '24 hours')",[id,row.name,row.email,await passwordHash(temporaryPassword),row.department,org]);
+     await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,state_id,branch_id,level) VALUES($1,$2,$3,$4,$5,'employee')",[id,org,country,state,branch]);
+     createdEmployees.push({employeeId:id,email:row.email,temporaryPassword,expiresIn:"24 hours"});
+    }
+    subject=state+":"+checked.rows.length;
    }else if(action==="provision"){
     const level=a.level==="state_admin"?"state_admin":a.level==="employee"?"employee":null;
     if(!level||!canAssign(actor,level,scope)||!state||(level==="state_admin"&&branch))return fail("Invalid or unauthorized account scope",403);
@@ -170,7 +190,7 @@ export async function POST(req:NextRequest){
    }else return fail("Not authorized",403);
    await logAudit(client,user,"v3."+action,subject,org);
    await client.query("COMMIT");
-   return reply({success:true,...credentials});
+   return reply({success:true,...credentials,...(createdEmployees?{createdEmployees}: {})});
   }catch(e){await client.query("ROLLBACK");const code=(e as {code?:string}).code;if(code==="23505")return fail("This record or account already exists",409);if(code==="23503"||code==="23514")return fail("Invalid organization or location assignment");throw e;}
   finally{await client.query("ROLLBACK").catch(()=>{});client.release();}
  }catch(e){console.error("V3 write failed",e);return fail("V3 operation unavailable",503);}
