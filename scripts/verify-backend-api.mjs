@@ -13,6 +13,18 @@ async function api(path,init={}){const r=await fetch(base+path,init),j=await r.j
 async function write(path,body,token){return api(path,{method:"POST",headers:{"Content-Type":"application/json","Origin":base,...(token?{"Cookie":"elixir_session="+token}:{})},body:JSON.stringify(body)});}
 try{
  await db.connect();
+ await db.query("INSERT INTO evs_root_signup(allowed_email) VALUES('owner-ci@example.org')");
+ const ownerPreflight=await api("/api/portal/register?email=owner-ci%40example.org");
+ assert.equal(ownerPreflight.status,200);assert.equal(ownerPreflight.body.rootSetup,true);
+ assert.equal((await api("/api/portal/register?email=stranger%40example.org")).status,403);
+ assert.equal((await write("/api/portal/register",{email:"stranger@example.org",name:"Stranger CI",password:"Test-only-password123"})).status,403);
+ const noIdentity=await write("/api/portal/register",{email:"owner-ci@example.org",name:"Owner CI",password:"Test-only-password123"});
+ assert.ok([403,503].includes(noIdentity.status),"Never create root without a verified Neon identity");
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM users")).rows[0].n,0);
+ await db.query("UPDATE evs_root_signup SET claimed_at=now()");
+ assert.equal((await api("/api/portal/register?email=owner-ci%40example.org")).status,403,"Consumed gate cannot reopen even without a root user");
+ await db.query("DELETE FROM evs_root_signup");
+ console.log("PASS authorized first signup preflight, unverified rejection and permanent gate closure");
  await db.query("INSERT INTO organizations(id,name) VALUES($1,'CI Event Company')",[org]);
  await db.query("INSERT INTO organization_domains(domain,organization_id) VALUES('ci-company.example',$1)",[org]);
  await db.query("INSERT INTO users(id,full_name,email,password_hash,role,verified) VALUES($1,'Platform CI Root','ci-root@example.org','test-hash','platform_admin',true)",[root]);

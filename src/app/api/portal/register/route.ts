@@ -10,6 +10,11 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const fail=(message:string,status=400)=>NextResponse.json({error:message},{status,headers:{"Cache-Control":"no-store"}});
 const validEmail=validWorkEmail;
+type Setup={allowed_email:string;claimed_at:Date|null;empty:boolean};
+async function setupStatus():Promise<Setup|undefined>{
+ const r=await sqlPool().query("SELECT allowed_email,claimed_at,NOT EXISTS(SELECT 1 FROM users) AND NOT EXISTS(SELECT 1 FROM organizations) AS empty FROM evs_root_signup WHERE singleton=true");
+ return r.rows[0];
+}
 async function companyFor(email:string){
  // Even if a public provider was once added as a company domain, it must not let strangers join that company.
  if(isPersonalDomain(email.split("@")[1]||""))return {rows:[] as {id:string;name:string}[]};
@@ -20,6 +25,12 @@ export async function GET(req:NextRequest){
  const email=(req.nextUrl.searchParams.get("email")||"").toLowerCase().trim();
  if(!validEmail(email))return fail("Enter a valid company email address");
  try{
+  const setup=await setupStatus();
+  if(setup&&!setup.claimed_at){
+   if(!setup.empty)return fail("Platform setup is not ready",409);
+   if(email!==setup.allowed_email)return fail("Initial setup is restricted to the authorized platform owner",403);
+   return NextResponse.json({eligible:true,rootSetup:true,organization:"Platform administration",minimumPasswordLength:14},{headers:{"Cache-Control":"no-store"}});
+  }
   const company=await companyFor(email);
   if(!company.rows.length)return fail("This work email domain is not registered with an organization",403);
   const existing=await sqlPool().query("SELECT role,verified,status FROM users WHERE email=$1",[email]);
@@ -41,10 +52,34 @@ export async function POST(req:NextRequest){
  const password=typeof body.password==="string"?body.password:"";
  if(!validEmail(email)||name.length<2||name.length>100||department.length>100||password.length<12||password.length>128)return fail("Invalid registration details");
  try{
+  const setup=await setupStatus();
+  if(setup&&!setup.claimed_at){
+   if(!setup.empty)return fail("Platform setup is not ready",409);
+   if(email!==setup.allowed_email)return fail("Initial setup is restricted to the authorized platform owner",403);
+   if(password.length<14)return fail("Use a password of at least 14 characters for platform administration");
+  }
   const {data:identity,error:sessionError}=await getEmailAuth().getSession();
   const verifiedIdentity=identity?.user;
   if(sessionError||!verifiedIdentity||verifiedIdentity.email?.trim().toLowerCase()!==email||verifiedIdentity.emailVerified!==true){
    return fail("Verify the emailed OTP before completing registration",403);
+  }
+  if(setup&&!setup.claimed_at){
+   const hash=await passwordHash(password);
+   const client=await sqlPool().connect();
+   try{
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(71623901)");
+    const locked=(await client.query("SELECT allowed_email,claimed_at FROM evs_root_signup WHERE singleton=true FOR UPDATE")).rows[0];
+    if(!locked||locked.claimed_at||locked.allowed_email!==email){await client.query("ROLLBACK");return fail("Initial administrator signup is closed",409);}
+    const empty=(await client.query("SELECT NOT EXISTS(SELECT 1 FROM users) AND NOT EXISTS(SELECT 1 FROM organizations) AS empty")).rows[0].empty;
+    if(!empty){await client.query("ROLLBACK");return fail("Platform setup is not ready",409);}
+    const id=randomUUID();
+    await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status) VALUES($1,$2,$3,$4,'','platform_admin',NULL,true,'active')",[id,name,email,hash]);
+    await client.query("UPDATE evs_root_signup SET claimed_at=now() WHERE singleton=true");
+    await client.query("INSERT INTO audit_logs(actor_user_id,action,subject_id) VALUES($1,'platform.first_admin_activated',$1)",[id]);
+    await client.query("COMMIT");
+    return NextResponse.json({success:true,rootSetup:true,organization:"Platform administration",message:"Your verified platform administrator account is active. Sign in to create companies."},{headers:{"Cache-Control":"no-store"}});
+   }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
   }
   const company=await companyFor(email);
   if(!company.rows.length)return fail("Your company is not registered",403);

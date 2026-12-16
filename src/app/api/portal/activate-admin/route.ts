@@ -17,6 +17,7 @@ export async function POST(req:NextRequest){
  try{
   await client.query("BEGIN");
   await client.query("SELECT pg_advisory_xact_lock(71623901)");
+  if((await client.query("SELECT 1 FROM evs_root_signup WHERE singleton=true")).rowCount){await client.query("ROLLBACK");return NextResponse.json({error:"Use the authorized owner signup process."},{status:409});}
   const count=await client.query("SELECT count(*)::int AS count FROM users WHERE role='platform_admin'");
   if(count.rows[0].count!==0){await client.query("ROLLBACK");return NextResponse.json({error:"The first administrator is already configured"},{status:409});}
   const row=await client.query("SELECT email,expires_at,used_at FROM admin_setup_tokens WHERE token_hash=$1 FOR UPDATE",[hashToken(token)]);
