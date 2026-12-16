@@ -40,7 +40,7 @@ import {FirstLoginPasswordChange} from "@/components/first-login-password-change
 import {EmployeeEventNotifications} from "@/components/employee-event-notifications";
 import {
   ArrowLeft, ArrowRight, CalendarDays, MapPin, ChevronRight,
-  Download, LogOut, Menu, Plus, Search, X, LayoutDashboard, Building2, Users, Mail, UserRound, Network, UserRoundCheck
+  Download, LogOut, Menu, Plus, Search, X, LayoutDashboard, Building2, Users, Mail, UserRound, Network, UserRoundCheck, Award
 } from "lucide-react";
 import {
   activeRegistrations, canCancel, canRegister, cancelLocally, CATEGORIES, dateText, DEMO_PASSWORD,
@@ -50,7 +50,7 @@ import {
 } from "@/lib/portal-model";
 import type { Company, EventFormat, EventStatus, Invitation, Person, PortalData, PortalEvent, Role } from "@/lib/portal-model";
 
-type View="home"|"events"|"people"|"companies"|"invitations"|"users"|"profile"|"attendance"|"hierarchy"|"event"|"eventForm"|"companyForm";
+type View="home"|"achievements"|"events"|"people"|"companies"|"invitations"|"users"|"profile"|"attendance"|"hierarchy"|"event"|"eventForm"|"companyForm";
 type AuthView="login"|"signup"|"verify"|"forgot";
 const STORE="elixir-events-data-v3",SESSION="elixir-events-session-v2";
 /** New events default to 09:00–12:00 local time one week from today, never a fixed date that goes stale. */
@@ -66,7 +66,7 @@ const initialEvent=(companyId:string,userId:string):PortalEvent=>({
 });
 const roleName=(role:Role)=>role==="platform_admin"?"Platform admin":role==="company_admin"?"Company admin":"Employee";
 const pageName=(view:View)=>({
-  home:"Discover",events:"Events",people:"People",companies:"Companies",
+  home:"Discover",achievements:"Achievements",events:"Events",people:"People",companies:"Companies",
   invitations:"Invitations",users:"Accounts",profile:"Profile & settings",attendance:"Attendance",hierarchy:"Hierarchy",event:"Event details",eventForm:"Event form",companyForm:"Company form"
 })[view];
 const emailOk=(e:string)=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
@@ -758,7 +758,7 @@ function PortalApplication(){
       <div className="ep-top-left"><button className="ep-menu" aria-label="Toggle navigation" onClick={()=>setMenu(!menu)}><Menu size={20}/></button><span className="ep-brand"><span className="cc-brand-mark" aria-hidden="true">E</span>Employee Volunteer System</span><span className="ep-divider-line"/><span className="ep-context">{current.role==="platform_admin"?"Platform management":company?.name||"Company events"}</span></div>
       <nav className="ep-top-navigation" aria-label="Main navigation">
         <div className="ep-nav-title">{isStateAdmin?"State admin":roleName(current.role)}</div>
-        {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>goto(v)}>{v==="home"?<LayoutDashboard size={18}/>:v==="events"?<CalendarDays size={18}/>:v==="companies"?<Building2 size={18}/>:v==="invitations"?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||isStateAdmin?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
+        {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>goto(v)}>{v==="home"?<LayoutDashboard size={18}/>:v==="events"?<CalendarDays size={18}/>:v==="achievements"?<Award size={18}/>:v==="companies"?<Building2 size={18}/>:v==="invitations"?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||isStateAdmin?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
       </nav>
  
       <div className="ep-top-right">
@@ -786,7 +786,7 @@ function PortalApplication(){
         </div>}
         {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>{if(selectedEvent&&new URLSearchParams(window.location.search).get("event")===selectedEvent)goto("event");else goto("events");}}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
-        {(view==="home"&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"?view:"home"}/></SkeletonContext.Provider> }
+        {((view==="home"||view==="achievements")&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onAchievements={()=>goto("achievements")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"home"}/></SkeletonContext.Provider> }
         {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}
         {view==="home"&&(current.role==="platform_admin"||isCountryAdmin||isStateAdmin)&&<RoleDashboard key={current.id} user={current} data={data} remote={remote} role={current.role==="platform_admin"?"root":isStateAdmin?"state_admin":"country_admin"} now={now} onEvent={openEvent} onNavigate={goto}/>}
         {view==="home"&&current.role==="company_admin"&&!isCountryAdmin&&company&&<CompanyOverview data={data} current={current} company={company} now={now} onEvent={e=>openEvent(e.id)}/>}
@@ -928,7 +928,7 @@ function PortalApplication(){
                   <div><dt>Job title</dt><dd>{current.jobTitle||"Not provided"}</dd></div><div><dt>Phone</dt><dd>{current.phone||"Not provided"}</dd></div>
                   <div className="cc-detail-wide"><dt>Work email</dt><dd>{current.email}</dd></div>
                 </dl>
-                <InstallApp/><div className="cc-profile-preferences"><h3>Privacy</h3><label className="ep-check aw-privacy-setting"><input type="checkbox" checked={current.showInAttendeeLists!==false} onChange={e=>remote?void remoteAction("privacy",{visible:e.target.checked},"Privacy preference saved."):save({...data,users:data.users.map(u=>u.id===current.id?{...u,showInAttendeeLists:e.target.checked}:u)})}/> Show my name in attendee lists</label></div>
+                {effectiveLevel==="employee"&&<div className="cc-profile-preferences"><div className="cc-card-heading"><h3><Award size={17}/> Volunteer achievements</h3><button className="ep-button secondary" onClick={()=>goto("achievements")}>View my badges</button></div><p className="ep-hint">Your private verified event badges and milestone collection.</p></div>}<InstallApp/><div className="cc-profile-preferences"><h3>Privacy</h3><label className="ep-check aw-privacy-setting"><input type="checkbox" checked={current.showInAttendeeLists!==false} onChange={e=>remote?void remoteAction("privacy",{visible:e.target.checked},"Privacy preference saved."):save({...data,users:data.users.map(u=>u.id===current.id?{...u,showInAttendeeLists:e.target.checked}:u)})}/> Show my name in attendee lists</label></div>
                 <div className="cc-profile-preferences"><div className="cc-card-heading"><h3>Account security</h3><button type="button" className="ep-button secondary" onClick={()=>setProfileMode("security")}>Change password</button></div><p className="ep-hint">Manage your password separately from your profile details.</p></div>
                 {!remote&&<details className="cc-demo-tools"><summary>Demo data tools</summary><p className="ep-hint">Only changes the fictional sample records in this browser.</p><div className="cc-page-actions"><button type="button" className="ep-button secondary" onClick={()=>{if(window.confirm("Reset every sample company, account and event in this browser?")){save(createDemoData());setSession(null);localStorage.removeItem(SESSION);}}}>Reset local demo</button><button type="button" className="ep-button secondary" onClick={()=>{const old=localStorage.getItem(STORE+"-before-expanded-demo");if(!old){flash("No previous demo backup is stored.");return;}const url=URL.createObjectURL(new Blob([old],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="previous-demo-backup.json";link.click();URL.revokeObjectURL(url);}}>Download previous demo backup</button></div></details>}
                 {profileSuccess&&<div className="ep-success" role="status">{profileSuccess}</div>}

@@ -189,6 +189,7 @@ try{
  assert.equal(credit.status,200,"A present employee can earn verified hours");
  const ownCert=await api("/api/v3",{headers:{Cookie:"elixir_session="+employeeToken}});
  assert.equal(ownCert.body.contributions.find(r=>r.id===event)?.certificate_eligible,1);
+ assert.ok(ownCert.body.contributions.find(r=>r.id===event)?.ends_at,"Badge calculation must receive completed event end time");
  const certUrl=base+"/certificates/"+encodeURIComponent(event);
  const certificate=await fetch(certUrl,{headers:{Cookie:"elixir_session="+employeeToken},redirect:"manual"});
  assert.equal(certificate.status,200,"Eligible employee certificate must render");

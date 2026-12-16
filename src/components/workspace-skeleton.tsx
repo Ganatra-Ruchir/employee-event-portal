@@ -1,7 +1,7 @@
 "use client";
 import {createContext,useContext} from "react";
 import {usePathname} from "next/navigation";
-export type SkeletonKind="dashboard"|"employee"|"events"|"attendance"|"people"|"hierarchy"|"table"|"profile"|"detail"|"form"|"landing";
+export type SkeletonKind="achievements"|"dashboard"|"employee"|"events"|"attendance"|"people"|"hierarchy"|"table"|"profile"|"detail"|"form"|"landing";
 export const SkeletonContext=createContext<SkeletonKind>("employee");
 export function Bone({width="100%",height=12,round=false}:{width?:string;height?:number;round?:boolean}){return <span aria-hidden="true" className={"evs-bone"+(round?" evs-bone-round":"")} style={{width,height}}/>;}
 function Lines({count=3}:{count?:number}){return <div className="evs-sk-lines">{Array.from({length:count},(_,i)=><Bone key={i} width={i%3===0?"85%":i%3===1?"62%":"95%"} height={12}/>)}</div>;}
@@ -23,6 +23,7 @@ function Body({kind}:{kind:SkeletonKind}){
  case "people":return <><Heading/><Kpis/><div className="evs-sk-pair"><Chart kind="donut"/><Chart/></div><Table/></>;
  case "hierarchy":return <><Heading/><Kpis/><div className="evs-sk-dashboard-grid">{Array.from({length:3},(_,i)=><Rows key={i} count={2}/>)}</div><Table/></>;
  case "table":return <><Heading/><Table/></>;
+ case "achievements":return <><Heading/><Kpis count={3}/><Card><Bone height={30} width="45%"/><Bone height={8}/></Card><div className="evs-sk-dashboard-grid">{Array.from({length:9},(_,i)=><Card key={i}><Bone width="62px" height={62} round/><Lines count={2}/><Bone height={8}/></Card>)}</div></>;
  case "profile":return <><Heading/><Card><div className="evs-sk-row"><Bone width="88px" height={88} round/><Lines count={3}/></div></Card><Form/></>;
  case "detail":return <><Heading/><div className="evs-sk-events"><div className="evs-sk-stack"><div className="evs-sk-cover evs-bone"/><Rows count={3}/></div><Rows count={4}/></div></>;
  case "form":return <><Heading/><Form/></>;
@@ -33,5 +34,5 @@ export function WorkspaceSkeleton({kind,full=false}:{kind:SkeletonKind;full?:boo
  return <div className={"evs-skeleton"+(full?" evs-sk-full":"")} data-skeleton={kind} role="status" aria-busy="true" aria-label="Loading workspace"><span className="sr-only">Loading workspace. Please wait.</span>{full&&<div className="evs-sk-header" aria-hidden="true"><span className="evs-sk-brand">Employee Volunteer System</span><div className="evs-sk-nav">{Array.from({length:4},(_,i)=><Bone key={i} width="80px" height={22}/>)}</div><Bone width="38px" height={38} round/></div>}<div className="evs-sk-content" aria-hidden="true"><Body kind={kind}/></div></div>;
 }
 export function ContextSkeleton(){return <WorkspaceSkeleton kind={useContext(SkeletonContext)}/>;}
-export function InitialSkeleton(){const path=usePathname();const kind:SkeletonKind=path==="/events"?"events":path==="/attendance"?"attendance":path==="/people"?"people":path==="/hierarchy"?"hierarchy":path==="/profile"?"profile":path==="/accounts"||path==="/companies"||path==="/invitations"?"table":path==="/"?"landing":"dashboard";return <WorkspaceSkeleton kind={kind} full/>;}
+export function InitialSkeleton(){const path=usePathname();const kind:SkeletonKind=path==="/achievements"?"achievements":path==="/events"?"events":path==="/attendance"?"attendance":path==="/people"?"people":path==="/hierarchy"?"hierarchy":path==="/profile"?"profile":path==="/accounts"||path==="/companies"||path==="/invitations"?"table":path==="/"?"landing":"dashboard";return <WorkspaceSkeleton kind={kind} full/>;}
 export function LoadingError({message,onRetry}:{message:string;onRetry:()=>void}){return <section className="ep-panel evs-load-error" role="alert"><h2>Unable to load workspace</h2><p>{message}</p><button type="button" className="ep-button primary" onClick={onRetry}>Retry</button></section>;}

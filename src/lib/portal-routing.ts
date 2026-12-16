@@ -1,5 +1,5 @@
 import type {PortalNavView} from "./v3-navigation";
-const paths:Record<PortalNavView,string>={home:"/overview",events:"/events",users:"/accounts",attendance:"/attendance",people:"/people",companies:"/companies",invitations:"/invitations",hierarchy:"/hierarchy",profile:"/profile"};
+const paths:Record<PortalNavView,string>={home:"/overview",achievements:"/achievements",events:"/events",users:"/accounts",attendance:"/attendance",people:"/people",companies:"/companies",invitations:"/invitations",hierarchy:"/hierarchy",profile:"/profile"};
 export function portalPath(view:PortalNavView){return paths[view];}
 export function eventPath(id:string){return "/events?event="+encodeURIComponent(id);}
 export function resolvePortalLocation(pathname:string,search:string,allowed:readonly PortalNavView[],mayOpen:(id:string)=>boolean){
