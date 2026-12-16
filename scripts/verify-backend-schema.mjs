@@ -21,7 +21,7 @@ try{
   await client.query(sql);
   console.log("Migration passed:",filename);
  }
- const required=["evs_certificate_templates","company_applications","v3_attendance_marks","v3_attendance_submissions","v3_attendance_walkins","v3_countries","v3_states","v3_branches","v3_memberships","v3_contributions"];
+ const required=["v3_event_checkin_tokens","v3_event_checkins","v3_event_feedback","evs_certificate_templates","company_applications","v3_attendance_marks","v3_attendance_submissions","v3_attendance_walkins","v3_countries","v3_states","v3_branches","v3_memberships","v3_contributions"];
  const tables=await client.query("SELECT tablename FROM pg_tables WHERE schemaname='public'");
  for(const name of required)assert(tables.rows.some(r=>r.tablename===name),"Missing "+name);
  await client.query("BEGIN");inTransaction=true;

@@ -247,6 +247,27 @@ try{
  console.log("PASS scoped location and employee CRUD: multiple branches, reassignment, work email, deletion safeguards");
  console.log("PASS hierarchy create-then-provision, normalized duplicates, scoped rename, state admin edit/suspend/reset and email validation");
  console.log("PASS verified participation certificate eligibility and ownership");
+ const feedback=await write("/api/event-engagement",{action:"feedback",eventId:event,rating:5,comment:"Well organized"},employeeToken);
+ assert.equal(feedback.status,200,JSON.stringify(feedback.body));
+ assert.equal((await write("/api/event-engagement",{action:"feedback",eventId:event,rating:4},tokenManager)).status,403);
+ const managerFeedback=await api("/api/event-engagement?event="+event,{headers:{Cookie:"elixir_session="+tokenManager}});
+ assert.equal(managerFeedback.body.responses,1);assert.equal(managerFeedback.body.average,null);assert.deepEqual(managerFeedback.body.comments,[]);
+ const activeEvent=uuid(),activePayload={...eventTemplate,id:activeEvent,stateId:state,countryCode:"IN",status:"published",startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString()};
+ await db.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,payload) VALUES($1,$2,$3,'Active QR CI Event','published',now()-interval '1 minute',now()+interval '1 hour',25,$4::jsonb)",[activeEvent,org,manager,JSON.stringify(activePayload)]);
+ await db.query("INSERT INTO registrations(id,event_id,user_id,status) VALUES($1,$2,$3,'going')",[uuid(),activeEvent,employee]);
+ const qr=await write("/api/event-engagement",{action:"issue",eventId:activeEvent},tokenManager);assert.equal(qr.status,200,JSON.stringify(qr.body));
+ assert.equal((await write("/api/event-engagement",{action:"issue",eventId:activeEvent},employeeToken)).status,403);
+ assert.equal((await write("/api/event-engagement",{action:"issue",eventId:activeEvent},biharToken)).status,404);
+ const secondQr=await write("/api/event-engagement",{action:"issue",eventId:activeEvent},tokenManager);assert.equal(secondQr.status,200);assert.notEqual(qr.body.token,secondQr.body.token);
+ const checked=await write("/api/event-engagement",{action:"checkin",token:qr.body.token},employeeToken);assert.equal(checked.status,200,JSON.stringify(checked.body));
+ assert.equal((await write("/api/event-engagement",{action:"checkin",token:qr.body.token},employeeToken)).status,200);
+ assert.equal((await write("/api/event-engagement",{action:"checkin",token:secondQr.body.token},employeeToken)).status,200);
+ assert.equal((await db.query("SELECT count(*)::int n FROM v3_event_checkins WHERE event_id=$1",[activeEvent])).rows[0].n,1);
+ assert.equal((await db.query("SELECT count(*)::int n FROM v3_attendance_marks WHERE event_id=$1",[activeEvent])).rows[0].n,0,"QR must not silently verify attendance");
+ await db.query("UPDATE v3_event_checkin_tokens SET expires_at=now()-interval '1 second' WHERE event_id=$1",[activeEvent]);
+ assert.equal((await write("/api/event-engagement",{action:"checkin",token:qr.body.token},employeeToken)).status,409);
+ console.log("PASS QR token scope, expiry, idempotency, attendance separation and feedback privacy");
+
  await db.query("UPDATE events SET payload=jsonb_set(payload,'{countryCode}',to_jsonb('IN'::text)) WHERE id=$1",[event]);
  const customDoc=await PDFDocument.create();customDoc.addPage([842,595]).drawText("Certificate of participation",{x:100,y:500});
  const sourceBytes=await customDoc.save();

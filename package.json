@@ -24,7 +24,8 @@
     "@neondatabase/auth": "0.7.0-beta",
     "countrycitystatejson": "26.11.1001",
     "pdf-lib": "1.17.1",
-    "sharp": "0.34.5"
+    "sharp": "0.34.5",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -34,6 +35,7 @@
     "eslint-config-next": "16.4.1",
     "typescript": "^5.9.0",
     "tsx": "^4.20.6",
-    "@types/pg": "8.15.5"
+    "@types/pg": "8.15.5",
+    "@types/qrcode": "1.5.6"
   }
 }
