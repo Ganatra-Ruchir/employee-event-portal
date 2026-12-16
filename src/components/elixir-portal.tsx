@@ -210,7 +210,7 @@ function CompanyEditor({company,data,onSave,onBack}:{company?:Company;data:Porta
       <h2>Company details</h2>
       <FormRow label="Company name"><input required value={name} onChange={e=>setName(e.target.value)}/></FormRow>
       <FormRow label="Work email domains (comma separated)"><textarea rows={3} required value={domains} onChange={e=>setDomains(e.target.value)} placeholder="northwind.example, northwind-group.example"/></FormRow>
-      <p className="ep-hint">Employees with an allowed domain can join this company. Admin access always requires an invitation or promotion.</p>
+      <p className="ep-hint">To change a company email domain, add the new domain first, update existing account emails, then remove the old domain. Domains still used by accounts cannot be removed.</p>
       {error&&<div className="ep-error" role="alert">{error}</div>}
       <div className="ep-actions"><Action kind="secondary" onClick={onBack}>Discard</Action><Action type="submit">Save company</Action></div>
     </form>
@@ -330,6 +330,7 @@ function PortalApplication(){
   const [photoError,setPhotoError]=useState("");
   const [photoSuccess,setPhotoSuccess]=useState("");
   const [editingEmployeeId,setEditingEmployeeId]=useState<string|null>(null);
+  const [rootEditId,setRootEditId]=useState<string|null>(null);
   const [employeeFilter,setEmployeeFilter]=useState("All");
   const [profilePw,setProfilePw]=useState("");
   const [profileCurrentPw,setProfileCurrentPw]=useState("");
@@ -903,7 +904,8 @@ function PortalApplication(){
         </>}
         {view==="users"&&current.role==="platform_admin"&&<>
           <WorkspaceHeading eyebrow="ELIXIR FOUNDATION · ACCOUNTS" title="Account management" description="Find accounts across organizations, review roles and manage access."/>
-          <AccountDirectory people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onGrantAdmin={remote?grantInvitedAdmin:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
+          {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
+          <AccountDirectory onEdit={remote?p=>setRootEditId(p.id):undefined} people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onGrantAdmin={remote?grantInvitedAdmin:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
         </>}
         {view==="profile"&&<>
           <div className="cc-page-heading"><div><div className="ed-eyebrow">YOUR ACCOUNT</div><h1>Profile & settings</h1><p>Account details, privacy and security in one place.</p></div>

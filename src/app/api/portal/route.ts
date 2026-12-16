@@ -1,3 +1,4 @@
+import {validWorkEmail,normalizeWorkEmail} from "@/lib/location-validation";
 import {makeRecurringDrafts} from "@/lib/recurring-events";
 import {sameOrigin} from "@/lib/http";
 import {sendOnboardingEmail} from "@/lib/auth/onboarding-email";
@@ -169,6 +170,21 @@ export async function POST(req:NextRequest){
    const id=text(args.companyId,120);
    await pool.query("UPDATE organizations SET status=CASE WHEN status='active' THEN 'suspended' ELSE 'active' END WHERE id=$1",[id]);
    await logAudit(pool,user,"organization.status",id,id);
+   return getSnapshot(user);
+  }
+  if(action==="rootAccountUpdate"){
+   if(!requireAdmin(user))return denied();
+   const id=text(args.userId,120),name=typeof args.fullName==="string"?args.fullName.trim():"",email=normalizeWorkEmail(args.email),department=typeof args.department==="string"?args.department.trim():"",jobTitle=typeof args.jobTitle==="string"?args.jobTitle.trim():"",phone=typeof args.phone==="string"?args.phone.trim():"";
+   if(name.length<2||name.length>100||!validWorkEmail(email)||department.length>100||jobTitle.length>100||phone.length>25||phone&&!/^\+?[0-9 ()-]{7,25}$/.test(phone))return error("Check name, work email, department, job title and phone");
+   const client=await pool.connect();try{
+    await client.query("BEGIN");
+    const target=(await client.query("SELECT id,organization_id,email,role FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
+    if(!target||target.role==="platform_admin"||!target.organization_id){await client.query("ROLLBACK");return denied();}
+    if(!(await client.query("SELECT 1 FROM organization_domains WHERE organization_id=$1 AND domain=$2",[target.organization_id,email.split("@")[1]])).rowCount){await client.query("ROLLBACK");return error("Use an approved company email domain",403);}
+    await client.query("UPDATE users SET full_name=$1,email=$2,department=$3,job_title=$4,phone=$5 WHERE id=$6",[name,email,department,jobTitle,phone,id]);
+    if(email!==target.email)await client.query("DELETE FROM sessions WHERE user_id=$1",[id]);
+    await logAudit(client,user,"root.account_update",id,target.organization_id);await client.query("COMMIT");
+   }catch(e){await client.query("ROLLBACK");if((e as {code?:string}).code==="23505")return error("Another account already uses this email",409);throw e;}finally{client.release();}
    return getSnapshot(user);
   }
   if(action==="editEmployee"||action==="changeEmployeeStatus"){

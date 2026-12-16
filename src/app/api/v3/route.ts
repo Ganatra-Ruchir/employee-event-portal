@@ -88,6 +88,30 @@ export async function POST(req:NextRequest){
      if(rename){subject=branch!;await client.query("UPDATE v3_branches SET name=$1 WHERE id=$2 AND organization_id=$3 AND country_code=$4 AND state_id=$5",[name,branch,org,country,state]);}
      else{subject=randomUUID();await client.query("INSERT INTO v3_branches(id,organization_id,country_code,state_id,name) VALUES($1,$2,$3,$4,$5)",[subject,org,country,state,name]);}
     }
+   }else if(["stateDelete","branchDelete","branchMove"].includes(action)&&actor.level==="country_admin"){
+    const lock=await client.query("SELECT 1 FROM v3_countries WHERE organization_id=$1 AND code=$2 FOR UPDATE",[org,country]);
+    if(!lock.rowCount)return fail("Country not found",404);
+    if(!(await client.query("SELECT 1 FROM v3_states WHERE id=$1 AND organization_id=$2 AND country_code=$3 FOR UPDATE",[state,org,country])).rowCount)return fail("State not found in your country",404);
+    if(action==="stateDelete"){
+     const d=(await client.query("SELECT (SELECT count(*) FROM v3_memberships WHERE state_id=$1)::int AS accounts,(SELECT count(*) FROM v3_branches WHERE state_id=$1)::int AS branches,(SELECT count(*) FROM events WHERE organization_id=$2 AND payload->>'stateId'=$1)::int AS events,(SELECT count(*) FROM v3_attendance_walkins WHERE state_id=$1)::int AS walkins",[state,org])).rows[0];
+     if(d.accounts||d.branches||d.events||d.walkins)return fail("Cannot delete state: "+d.accounts+" accounts, "+d.branches+" branches, "+d.events+" events and "+d.walkins+" walk-in records remain. Reassign accounts and branches first; historical events must be retained.",409);
+     subject=state!;await client.query("DELETE FROM v3_states WHERE id=$1 AND organization_id=$2 AND country_code=$3",[state,org,country]);
+    }else{
+     const b=(await client.query("SELECT id,name FROM v3_branches WHERE id=$1 AND state_id=$2 AND organization_id=$3 AND country_code=$4 FOR UPDATE",[branch,state,org,country])).rows[0];
+     if(!b)return fail("Branch not found in this state",404);
+     const used=(await client.query("SELECT count(*)::int AS n FROM v3_memberships WHERE branch_id=$1",[branch])).rows[0].n;
+     if(used)return fail("Reassign the "+used+" assigned accounts before moving or deleting this branch.",409);
+     if((await client.query("SELECT 1 FROM events WHERE organization_id=$1 AND payload->>'branchId'=$2 LIMIT 1",[org,branch])).rowCount)return fail("This branch has event history and must be retained.",409);
+     subject=branch!;
+     if(action==="branchDelete")await client.query("DELETE FROM v3_branches WHERE id=$1 AND state_id=$2 AND organization_id=$3 AND country_code=$4",[branch,state,org,country]);
+     else{
+      const destination=txt(a.target_state_id);
+      if(!destination||destination===state)return fail("Choose a different destination state");
+      if(!(await client.query("SELECT 1 FROM v3_states WHERE id=$1 AND organization_id=$2 AND country_code=$3 FOR UPDATE",[destination,org,country])).rowCount)return fail("Destination state is outside your country",403);
+      if((await client.query("SELECT 1 FROM v3_branches WHERE state_id=$1 AND lower(regexp_replace(btrim(name),'[[:space:]]+',' ','g'))=lower($2)",[destination,b.name])).rowCount)return fail("Destination already has a branch with this name",409);
+      await client.query("UPDATE v3_branches SET state_id=$1 WHERE id=$2 AND organization_id=$3 AND country_code=$4",[destination,branch,org,country]);
+     }
+    }
    }else if(action==="assignCountryAdmin"&&canAssign(actor,"country_admin",scope)){
     const email=txt(a.email,255).toLowerCase();
     const target=(await client.query("SELECT id FROM users WHERE email=$1 AND organization_id=$2 AND role='company_admin' AND status='active' AND verified=true FOR UPDATE",[email,org])).rows[0];
@@ -120,11 +144,13 @@ export async function POST(req:NextRequest){
     if(!valid.rowCount)return fail("Use an approved company email domain",403);
     const location=await client.query("SELECT 1 FROM v3_states s WHERE s.id=$1 AND s.organization_id=$2 AND s.country_code=$3 AND ($4::text IS NULL OR EXISTS(SELECT 1 FROM v3_branches b WHERE b.id=$4 AND b.state_id=s.id AND b.organization_id=s.organization_id AND b.country_code=s.country_code))",[state,org,country,branch]);
     if(!location.rowCount)return fail("Select a valid existing state or branch",403);
+    const jobTitle=txt(a.job_title,100),phone=txt(a.phone,25);
+    if(phone&&!/^\+?[0-9 ()-]{7,25}$/.test(phone))return fail("Enter a valid phone number");
     subject="EMP-"+randomUUID().toUpperCase();const temporaryPassword=makeToken().slice(0,24);
-    await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status,must_change_password,v3_temporary_password_expires_at) VALUES($1,$2,$3,$4,$5,'employee',$6,true,'active',true,now()+interval '24 hours')",[subject,name,email,await passwordHash(temporaryPassword),txt(a.department,100),org]);
+    await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status,must_change_password,v3_temporary_password_expires_at,job_title,phone) VALUES($1,$2,$3,$4,$5,'employee',$6,true,'active',true,now()+interval '24 hours',$7,$8)",[subject,name,email,await passwordHash(temporaryPassword),txt(a.department,100),org,jobTitle,phone]);
     await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,state_id,branch_id,level) VALUES($1,$2,$3,$4,$5,$6)",[subject,org,country,state,branch,level]);
     credentials={employeeId:subject,email,temporaryPassword,expiresIn:"24 hours"};
-   }else if(["employeeUpdate","employeeStatus","employeeReset","stateAdminUpdate","stateAdminStatus","stateAdminReset"].includes(action)&&(actor.level==="country_admin"||actor.level==="state_admin")){
+   }else if(["employeeUpdate","employeeStatus","employeeReset","stateAdminUpdate","stateAdminStatus","stateAdminReset","employeeDelete","stateAdminDelete"].includes(action)&&(actor.level==="country_admin"||actor.level==="state_admin")){
     const adminAction=action.startsWith("stateAdmin");if(adminAction&&actor.level!=="country_admin")return fail("Only the country administrator can manage state administrators",403);
     const targetLevel=adminAction?"state_admin":"employee";
     // The server chooses the employee's actual membership; callers cannot
@@ -137,14 +163,30 @@ export async function POST(req:NextRequest){
     const target=found.rows[0];
     if(!target||employeeId===user.id||!canManageScope(actor,target))return fail("This account is outside your assigned state or country",403);
     subject=employeeId;
-    if(action==="employeeUpdate"||action==="stateAdminUpdate"){
-     const fullName=txt(a.name,100),newEmail=normalizeWorkEmail(a.email),department=txt(a.department,100),jobTitle=txt(a.job_title,100),phone=txt(a.phone,25);
+    if(action==="employeeDelete"||action==="stateAdminDelete"){
+     if(target.status!=="suspended")return fail("Suspend this account before permanent deletion.",409);
+     const used=(await client.query("SELECT EXISTS(SELECT 1 FROM registrations WHERE user_id=$1 UNION ALL SELECT 1 FROM events WHERE created_by=$1 UNION ALL SELECT 1 FROM v3_attendance_marks WHERE user_id=$1 OR marked_by=$1 UNION ALL SELECT 1 FROM v3_contributions WHERE user_id=$1 OR verified_by=$1 UNION ALL SELECT 1 FROM v3_attendance_submissions WHERE submitted_by=$1 UNION ALL SELECT 1 FROM evs_certificate_templates WHERE created_by=$1 UNION ALL SELECT 1 FROM company_applications WHERE reviewed_by=$1 UNION ALL SELECT 1 FROM audit_logs WHERE actor_user_id=$1 UNION ALL SELECT 1 FROM v3_attendance_walkins WHERE added_by=$1 OR upper(employee_id)=upper($1) OR upper(employee_id)=upper('EMP-'||left($1,8))) AS used",[employeeId])).rows[0].used;
+     if(used)return fail("This account has participation or audit history. Keep it suspended to preserve records.",409);
+     await client.query("DELETE FROM users WHERE id=$1 AND organization_id=$2 AND status='suspended'",[employeeId,org]);
+    }else if(action==="employeeUpdate"||action==="stateAdminUpdate"){
+     const fullName=normalizeLocationName(a.name),newEmail=normalizeWorkEmail(a.email),department=txt(a.department,100),jobTitle=txt(a.job_title,100),phone=txt(a.phone,25);
+     if(fullName.length>100||[a.department,a.job_title].some(v=>typeof v==="string"&&v.trim().length>100)||typeof a.phone==="string"&&a.phone.trim().length>25)return fail("Profile fields exceed the allowed length");
      if(fullName.length<2||!validWorkEmail(newEmail)||phone&&!/^\+?[0-9 ()-]{7,25}$/.test(phone))return fail("Enter a valid employee name, work email and phone");
      const domain=newEmail.split("@")[1];
      const valid=await client.query("SELECT 1 FROM organization_domains WHERE organization_id=$1 AND domain=$2",[org,domain]);
      if(!valid.rowCount)return fail("Use an approved company email domain",403);
+     const destinationState=a.target_state_id===undefined?target.state_id:txt(a.target_state_id)||null;
+     const destinationBranch=adminAction?null:a.target_branch_id===undefined?target.branch_id:txt(a.target_branch_id)||null;
+     if(!destinationState||!canAssign(actor,targetLevel,{organization_id:org,country_code:country,state_id:destinationState,branch_id:destinationBranch}))return fail("Destination is outside your assigned scope",403);
+     if(!(await client.query("SELECT 1 FROM v3_states s WHERE s.id=$1 AND s.organization_id=$2 AND s.country_code=$3 AND ($4::text IS NULL OR EXISTS(SELECT 1 FROM v3_branches b WHERE b.id=$4 AND b.state_id=s.id AND b.organization_id=s.organization_id AND b.country_code=s.country_code))",[destinationState,org,country,destinationBranch])).rowCount)return fail("Choose a valid destination state and branch",400);
+     const moved=destinationState!==target.state_id||destinationBranch!==target.branch_id;
+     if(destinationState!==target.state_id){
+      const conflict=(await client.query("SELECT count(*)::int AS n FROM registrations r JOIN events e ON e.id=r.event_id WHERE r.user_id=$1 AND r.status IN ('going','waitlisted') AND e.status='published' AND e.ends_at>now() AND e.payload->>'stateId' IS NOT NULL AND e.payload->>'stateId'<>$2",[employeeId,destinationState])).rows[0].n;
+      if(conflict)return fail("Resolve "+conflict+" active or future registrations in the previous state before transferring this account.",409);
+     }
      await client.query("UPDATE users SET full_name=$1,email=$2,department=$3,job_title=$4,phone=$5 WHERE id=$6",[fullName,newEmail,department,jobTitle,phone,employeeId]);
-     if(newEmail!==target.email)await client.query("DELETE FROM sessions WHERE user_id=$1",[employeeId]);
+     if(moved)await client.query("UPDATE v3_memberships SET state_id=$1,branch_id=$2 WHERE user_id=$3 AND organization_id=$4",[destinationState,destinationBranch,employeeId,org]);
+     if(newEmail!==target.email||moved)await client.query("DELETE FROM sessions WHERE user_id=$1",[employeeId]);
     }else if(action==="employeeStatus"||action==="stateAdminStatus"){
      const status=a.status==="active"?"active":a.status==="suspended"?"suspended":null;
      if(!status)return fail("Choose active or suspended status");
