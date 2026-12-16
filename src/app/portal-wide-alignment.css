@@ -278,3 +278,5 @@
 @media(max-width:1280px){.ep-shell.ep-shell.ep-shell .ep-main .emw{grid-template-columns:minmax(0,2fr) minmax(260px,1fr)}.ep-shell.ep-shell.ep-shell .ep-main .emw-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ep-shell.ep-shell.ep-shell .ep-main .emw-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.ep-shell.ep-shell.ep-shell .ep-main .emw{grid-template-columns:minmax(0,1fr)}.emw-side{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.ep-shell.ep-shell.ep-shell .ep-main .emw-grid{grid-template-columns:minmax(0,1fr)!important}.emw-side{grid-template-columns:minmax(0,1fr)}.emw-list-row .evd-event-row{flex-wrap:wrap}.emw-tabs button{font-size:11px;padding:6px}.emw-kpis .cc-kpi>strong{font-size:20px!important}}
+
+.employee-events-workspace{display:grid;gap:10px;min-width:0}.employee-events-workspace .emw-main{padding:0!important;margin:0!important;max-width:none!important;width:100%!important}.employee-events-workspace .emw-side .evd-event-row{flex-wrap:wrap}.employee-events-workspace .emw-side .evd-event-copy{min-width:100px}

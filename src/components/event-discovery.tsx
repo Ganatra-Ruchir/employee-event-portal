@@ -90,14 +90,14 @@ function SpeakerThumb({src,name}:{src?:string;name:string}){
   const [failed,setFailed]=useState(false);
   return src&&!failed?<Image alt="" src={src} width={44} height={44} unoptimized onError={()=>setFailed(true)}/>:<span className="ed-tile-speaker-initials">{initials(name)}</span>;
 }
-export function EventTile({event,data,onOpen,now,showHost=false}:{event:PortalEvent;data:PortalData;onOpen:(event:PortalEvent)=>void;now:number;showHost?:boolean}){
+export function EventTile({event,data,onOpen,now,showHost=false,personalStatus}:{event:PortalEvent;data:PortalData;onOpen:(event:PortalEvent)=>void;now:number;showHost?:boolean;personalStatus?:string}){
   const d=dateParts(event.startsAt);
   const host=data.companies.find(c=>c.id===event.companyId);
   const state=registrationState(event,data,now);
   const filled=activeRegistrations(event.id,data).length;
   const percent=Math.min(100,Math.max(0,100*filled/Math.max(1,event.capacity)));
   return <button type="button" className="ed-tile" onClick={()=>onOpen(event)} aria-label={"View "+event.title}>
-    <div className="ed-tile-cover"><EventCover event={event}/>{state==="open"&&<span className="cc-tile-active">Active</span>}{event.status!=="published"&&<span className={"ed-tile-status "+event.status}>{event.status}</span>}
+    <div className="ed-tile-cover"><EventCover event={event}/>{personalStatus?<span className="cc-tile-active">{personalStatus}</span>:state==="open"&&<span className="cc-tile-active">Active</span>}{event.status!=="published"&&<span className={"ed-tile-status "+event.status}>{event.status}</span>}
       <div className="ed-tile-hover" aria-hidden="true">
         <strong>{event.title}</strong>
         <span><MapPin size={15}/>{event.format==="online"?"Online event":event.location||"Venue to be announced"}</span>

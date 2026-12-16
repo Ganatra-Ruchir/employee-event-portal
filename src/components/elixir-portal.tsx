@@ -9,7 +9,8 @@ import {previewActor} from "@/lib/v3-preview";
 import {navigationForLevel} from "@/lib/v3-navigation";
 import {invalidateV3Workspace} from "@/lib/v3-client-cache";
 import {createDemoData,DEMO_DATA_VERSION} from "@/lib/demo-data";
-import {DiscoverBrowse, GoingFaces, EventCover} from "@/components/event-discovery";
+import {GoingFaces, EventCover} from "@/components/event-discovery";
+import EmployeeEvents from "@/components/employee-events";
 import EventsWorkspace from "@/components/events-workspace";
 import dynamic from "next/dynamic";
 const V3Workspace=dynamic(()=>import("@/components/v3-workspace"),{loading:()=> <section className="ep-panel" aria-busy="true"><p>Opening team workspace…</p></section>});
@@ -280,8 +281,6 @@ export default function ElixirPortal(){
   const [editingEvent,setEditingEvent]=useState<PortalEvent|null>(null);
   const [editingCompany,setEditingCompany]=useState<Company|null>(null);
   const [notice,setNotice]=useState("");
-  const [search,setSearch]=useState("");
-  const [searchOpen,setSearchOpen]=useState(false);
   const [directorySearch,setDirectorySearch]=useState("");
   const [,setSignedOut]=useState(false);
   const [showAuth,setShowAuth]=useState(false);
@@ -298,9 +297,6 @@ export default function ElixirPortal(){
     return ()=>{document.removeEventListener("pointerdown",onPointer);document.removeEventListener("keydown",onKey);};
   },[accountMenuOpen]);
 
-  const [category,setCategory]=useState("All");
-  const [timeFilter,setTimeFilter]=useState("Upcoming");
-  const [placesOnly,setPlacesOnly]=useState(false);
   const [menu,setMenu]=useState(false);
   const [inviteEmail,setInviteEmail]=useState("");
   const [inviteName,setInviteName]=useState("");
@@ -464,12 +460,12 @@ export default function ElixirPortal(){
   },[ready,current?.id,nav.join(",")]);
   const goto=(v:View)=>{
     if(v==="profile")setProfileMode("view");
-    setView(v);setNotice("");setSearch("");setAccountMenuOpen(false);setShowAttendees(false);
+    setView(v);setNotice("");setAccountMenuOpen(false);setShowAttendees(false);
     if(typeof window!=="undefined"&&v!=="event"&&v!=="eventForm"&&v!=="companyForm"){
       const slug=v==="home"?"overview":v==="users"?"accounts":v;
       if(window.location.pathname!=="/"+slug)window.history.pushState(null,"","/"+slug);
     }
-    setCategory("All");setPlacesOnly(false);setTimeFilter("Upcoming");setMenu(false);setSearchOpen(false);setDirectorySearch("");
+    setMenu(false);setDirectorySearch("");
     if(v!=="event"&&typeof window!=="undefined"&&new URLSearchParams(window.location.search).has("event")){
       window.history.replaceState(null,"",window.location.pathname);
     }
@@ -778,15 +774,7 @@ export default function ElixirPortal(){
         {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>goto("events")}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
         {(view==="home"&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"?view:"home"}/> }
-        {view==="events"&&current.role==="employee"&&!isStateAdmin&&<DiscoverBrowse
-          data={data} events={companyEvents} now={now}
-          onOpen={e=>{openEvent(e.id);}}
-          search={search} setSearch={setSearch}
-          category={category} setCategory={setCategory}
-          timeFilter={timeFilter} setTimeFilter={setTimeFilter}
-          placesOnly={placesOnly} setPlacesOnly={setPlacesOnly}
-          searchOpen={searchOpen} setSearchOpen={setSearchOpen}
-        />}
+        {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}
         {view==="home"&&(current.role==="platform_admin"||isCountryAdmin||isStateAdmin)&&<RoleDashboard key={current.id} user={current} data={data} remote={remote} role={current.role==="platform_admin"?"root":isStateAdmin?"state_admin":"country_admin"} now={now} onEvent={openEvent} onNavigate={goto}/>}
         {view==="home"&&current.role==="company_admin"&&!isCountryAdmin&&company&&<CompanyOverview data={data} current={current} company={company} now={now} onEvent={e=>openEvent(e.id)}/>}
         {view==="events"&&(current.role==="company_admin"||current.role==="platform_admin"||isStateAdmin)&&<>
