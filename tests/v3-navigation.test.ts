@@ -21,7 +21,7 @@ test("new Bihar state admin has People and Attendance but cannot manage hierarch
 });
 test("regular employee cannot see admin controls or provision accounts",()=>{
  const nav=navigationForLevel("employee");
- assert.deepEqual(nav.daily,["home","events"]);
+ assert.deepEqual(nav.daily,["home","events","achievements"]);
  assert.deepEqual(nav.settings,["profile"]);
  assert.equal(mayProvisionEmployees("employee"),false);
 });

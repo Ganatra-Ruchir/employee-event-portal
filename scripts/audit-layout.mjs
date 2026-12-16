@@ -6,7 +6,7 @@ const roles=[
  ["admin@elixir.example",["overview","events","accounts","companies","invitations","hierarchy","profile"]],
  ["country@micron.example",["overview","events","attendance","people","hierarchy","profile"]],
  ["state@microsoft.example",["overview","events","attendance","people","profile"]],
- ["employee@elixir.example",["overview","events","profile"]]
+ ["employee@elixir.example",["overview","events","achievements","profile"]]
 ];
 const viewportSizes=[{width:2300,height:1100},{width:1440,height:900},{width:768,height:1024},{width:390,height:844}];
 const browser=await chromium.launch({headless:true});
@@ -37,6 +37,7 @@ try{
     if(route==="people"||route==="hierarchy"||(route==="overview"&&email.startsWith("state"))){
      await page.locator(".cc-kpi-grid").first().waitFor({timeout:20000});
     }
+    if(route==="achievements"){await page.locator(".evb-page").waitFor();assert.equal(await page.locator(".evb-grid").count(),2);await page.getByRole("button",{name:"Locked",exact:true}).click();assert.equal(await page.locator(".evb-tile.earned").count(),0);await page.getByRole("button",{name:"All badges",exact:true}).click();assert.equal(await page.locator(".evb-tile").count(),14);}
     if(route==="overview"&&email.startsWith("employee"))await page.locator(".cc-impact-grid").waitFor({timeout:20000});
     if(route==="overview"&&!email.startsWith("employee"))await page.locator(".ard-root").waitFor({timeout:20000});
     navigationMs.push(Date.now()-navigationStart);

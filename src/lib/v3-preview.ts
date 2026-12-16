@@ -33,7 +33,7 @@ export function previewActor(user:Person,data:PreviewData):V3Actor{
 export function previewWorkspace(user:Person,data:PreviewData){
  const v=seedPreview(data).v3!,actor=previewActor(user,{...data,v3:v});
  const {level,scope}=actor;
- if(level==="employee")return {level,scope,contributions:v.contributions.filter(r=>r.user_id===user.id).flatMap(r=>{const e=data.events.find(e=>e.id===r.event_id&&e.companyId===user.companyId&&e.status==="published");return e?[{...r,id:e.id,title:e.title,starts_at:e.startsAt,volunteer_minutes:r.volunteer_minutes,contribution:r.contribution}]:[];})};
+ if(level==="employee")return {level,scope,contributions:v.contributions.filter(r=>r.user_id===user.id).flatMap(r=>{const e=data.events.find(e=>e.id===r.event_id&&e.companyId===user.companyId&&e.status==="published");return e?[{...r,id:e.id,title:e.title,starts_at:e.startsAt,ends_at:e.endsAt,category:e.category,primary_sdg:e.primarySdg??null,certificate_eligible:v.attendanceMarks?.some(a=>a.eventId===e.id&&a.userId===user.id&&a.status==='present')&&data.registrations.some(a=>a.eventId===e.id&&a.userId===user.id&&a.status==='going')?1:0,volunteer_minutes:r.volunteer_minutes,contribution:r.contribution}]:[];})};
  const visible=(r:Row)=>canManageScope(actor,scopeOf(str(r.organization_id),str(r.country_code||r.code),str(r.state_id||r.id)||null,str(r.branch_id)||null));
  const members=v.members.filter(m=>canManageScope(actor,m)).flatMap(m=>{const u=data.users.find(u=>u.id===m.user_id&&u.companyId===m.organization_id);return u?[{...m,full_name:u.fullName,email:u.email,employee_number:u.employeeNumber||u.id}]:[];});
  const attendance=level==="root"?[]:data.registrations.flatMap(r=>{
