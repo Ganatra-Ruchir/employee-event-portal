@@ -1,3 +1,4 @@
+import {validWorkEmail} from "@/lib/location-validation";
 import {sameOrigin} from "@/lib/http";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
@@ -8,7 +9,7 @@ import {isPersonalDomain} from "@/lib/portal-model";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const fail=(message:string,status=400)=>NextResponse.json({error:message},{status,headers:{"Cache-Control":"no-store"}});
-const validEmail=(v:unknown)=>typeof v==="string"&&v.length<=255&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const validEmail=validWorkEmail;
 async function companyFor(email:string){
  // Even if a public provider was once added as a company domain, it must not let strangers join that company.
  if(isPersonalDomain(email.split("@")[1]||""))return {rows:[] as {id:string;name:string}[]};
@@ -33,6 +34,7 @@ export async function POST(req:NextRequest){
  if(Number(req.headers.get("content-length")||0)>4000)return fail("Request too large",413);
  let body:{email?:unknown;name?:unknown;department?:unknown;password?:unknown};
  try{body=await req.json();}catch{return fail("Invalid submission");}
+ if(!body||typeof body!=="object"||Array.isArray(body))return fail("Invalid submission");
  const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
  const name=typeof body.name==="string"?body.name.trim():"";
  const department=typeof body.department==="string"?body.department.trim():"";

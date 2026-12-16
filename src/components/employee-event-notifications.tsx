@@ -26,6 +26,7 @@ export function EmployeeEventNotifications({user,events,data,onOpen}:Props){
  const shell=useRef<HTMLDivElement>(null);
  const bell=useRef<HTMLButtonElement>(null);
  const seenKey="elixir-reminders-seen:"+user.id;
+ const confirmedIds=useMemo(()=>new Set(data.registrations.filter(r=>r.userId===user.id&&r.status==="going").map(r=>r.eventId)),[data.registrations,user.id]);
  const joinedIds=useMemo(()=>new Set(data.registrations.filter(r=>r.userId===user.id&&(r.status==="going"||r.status==="waitlisted")).map(r=>r.eventId)),[data.registrations,user.id]);
  const week=useMemo(()=>events.filter(e=>e.status==="published"&&e.companyId===user.companyId&&new Date(e.startsAt).getTime()>now&&new Date(e.startsAt).getTime()-now<=7*DAY)
    .sort((a,b)=>new Date(a.startsAt).getTime()-new Date(b.startsAt).getTime()),[events,user.companyId,now]);
@@ -70,6 +71,7 @@ export function EmployeeEventNotifications({user,events,data,onOpen}:Props){
    if(!now||browserPermission!=="granted"||!("Notification" in window))return;
    const fired=readSet("elixir-reminders-alerted:"+user.id);let changed=false;
    for(const event of mine){
+     if(!confirmedIds.has(event.id))continue;
      const until=new Date(event.startsAt).getTime()-now;
      const point=ALERT_POINTS.filter(p=>until<=p.before).at(-1);
      if(!point)continue;
@@ -82,7 +84,7 @@ export function EmployeeEventNotifications({user,events,data,onOpen}:Props){
      }catch{/* permission revoked: in-app reminders still work */}
    }
    if(changed)writeSet("elixir-reminders-alerted:"+user.id,fired);
- },[now,browserPermission,mine,user.id,onOpen]);
+ },[now,browserPermission,mine,confirmedIds,user.id,onOpen]);
 
  async function enableNotifications(){
    if(!("Notification" in window)){setMessage("This browser doesn't support notifications.");return;}
@@ -101,7 +103,7 @@ export function EmployeeEventNotifications({user,events,data,onOpen}:Props){
    const isNew=fresh.has(itemKey(e));
    return <button type="button" key={kind+e.id} className={"en-item"+(isNew?" en-unread":"")} onClick={()=>{setOpen(false);onOpen(e.id);}}>
      <span className="en-calendar"><CalendarDays size={17}/></span>
-     <span className="en-item-text"><strong>{e.title}</strong><small><Clock3 size={12}/> {kind==="mine"?"Starts in "+timeLabel(until)+(until<=DAY?" · tomorrow or sooner":""):"In "+timeLabel(until)+" · spots open"}</small></span><ExternalLink size={15}/>
+     <span className="en-item-text"><strong>{e.title}</strong><small><Clock3 size={12}/> {kind==="mine"?(confirmedIds.has(e.id)?"Starts in "+timeLabel(until):"Waitlisted · starts in "+timeLabel(until)):"In "+timeLabel(until)+(registrationState(e,data,now)==="waitlist"?" · waitlist open":" · spots open")}</small></span><ExternalLink size={15}/>
    </button>;
  };
  return <div className="en-shell" ref={shell}>
