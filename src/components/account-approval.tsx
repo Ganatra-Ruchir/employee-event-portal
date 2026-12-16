@@ -20,7 +20,7 @@ export default function AccountApproval({person,companyName,onClose,onApprove}:{
  <label>Branch (optional)<select value={branch} disabled={!state} onChange={e=>setBranch(e.target.value)}><option value="">State-wide employee</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
  {geo&&!countries.length&&<p>Add a country and state in Global hierarchy first.</p>}</>}
  <label>Applicant’s request reference<input required autoComplete="off" value={reference} onChange={e=>setReference(e.target.value.toUpperCase())} maxLength={18} pattern="[0-9A-F]{18}" placeholder="18-character reference"/></label>
- <label style={{display:"flex",alignItems:"flex-start",gap:8}}><input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>I independently confirmed this person's identity using a known contact.</span></label>
+ <label style={{display:"flex",alignItems:"flex-start",gap:8}}><input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>I independently confirmed this person&apos;s identity using a known contact.</span></label>
  {error&&<p role="alert" className="ep-error">{error}</p>}
  <div className="evs-confirm-actions"><button type="button" className="ep-button secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="ep-button primary" disabled={busy||!confirmed||!person.pendingManager&&(!country||!state)}>{busy?"Approving…":"Approve request"}</button></div></form></dialog>;
 }
