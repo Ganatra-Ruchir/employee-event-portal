@@ -21,16 +21,16 @@ function EventCoverImpl({event,wide=false}:{event:PortalEvent;wide?:boolean}) {
   // If an image can't be loaded, fall back to the category artwork instead of showing alt text in an empty box.
   const [broken,setBroken]=useState<string[]>([]);
   const markBroken=(src?:string)=>{if(src)setBroken(list=>list.includes(src)?list:[...list,src]);};
-  const photos=(event.speakers||[]).filter(person=>Boolean(person.photoDataUrl)&&!broken.includes(person.photoDataUrl!));
+  const photos=wide?(event.speakers||[]).filter(person=>Boolean(person.photoDataUrl)&&!broken.includes(person.photoDataUrl!)):[];
   // Curated illustrative photos are shown only for fictional demo events, never for real events.
   // User-provided event banners always take priority. No database rows are altered.
   const isDemoEvent=/\bdemo\b/i.test(event.title)||/^sample-evs-ui-20261216-event-/.test(event.id);
   const demoPhoto=isDemoEvent
     ? /read|book|literacy|school|education|kit/i.test(event.title)
-      ? "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=1200&q=85"
+      ? "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w="+(wide?1200:640)+"&q="+(wide?82:72)
       : /plant|tree|environment|green|clean.up/i.test(event.title)
-        ? "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=1200&q=85"
-        : "https://images.unsplash.com/photo-1531058020387-3be344556be6?auto=format&fit=crop&w=1200&q=85"
+        ? "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w="+(wide?1200:640)+"&q="+(wide?82:72)
+        : "https://images.unsplash.com/photo-1531058020387-3be344556be6?auto=format&fit=crop&w="+(wide?1200:640)+"&q="+(wide?82:72)
     : undefined;
   const banner=event.bannerDataUrl&&!broken.includes(event.bannerDataUrl)
     ? event.bannerDataUrl
@@ -41,7 +41,7 @@ function EventCoverImpl({event,wide=false}:{event:PortalEvent;wide?:boolean}) {
   // Only animate cards on screen. Off-screen cards must not run 2-second timers.
   useEffect(()=>{
     const element=coverRef.current;
-    if(!element)return;
+    if(!wide||!photos.length||!element)return;
     if(typeof IntersectionObserver==="undefined"){
       const fallback=setTimeout(()=>setVisible(true),0);
       return ()=>clearTimeout(fallback);
@@ -49,7 +49,7 @@ function EventCoverImpl({event,wide=false}:{event:PortalEvent;wide?:boolean}) {
     const observer=new IntersectionObserver(entries=>setVisible(Boolean(entries[0]?.isIntersecting)),{rootMargin:"70px"});
     observer.observe(element);
     return ()=>observer.disconnect();
-  },[]);
+  },[wide,photos.length]);
   useEffect(()=>{
     if(!visible||!photos.length||document.visibilityState!=="visible"||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
     const timer=window.setInterval(()=>setSlide(value=>(value+1)%(photos.length+1)),2000);
@@ -66,7 +66,7 @@ function EventCoverImpl({event,wide=false}:{event:PortalEvent;wide?:boolean}) {
         <span className="ed-speaker-caption"><strong>{speaker.name}</strong><small>{speaker.jobTitle}</small></span>
       </div>:
       banner?
-      <Image alt={event.bannerAlt||event.title+" event banner"} src={banner} width={1200} height={675} unoptimized onError={()=>markBroken(banner)}/>:
+      <Image alt={event.bannerAlt||event.title+" event banner"} src={banner} width={wide?1200:640} height={wide?675:360} unoptimized loading={wide?"eager":"lazy"} decoding="async" onError={()=>markBroken(banner)}/>:
       <div className="ed-cover-inner" aria-label={event.category+" event"}>
         <div className="ed-art-ring ed-art-ring-one" aria-hidden="true"/>
         <div className="ed-art-ring ed-art-ring-two" aria-hidden="true"/>

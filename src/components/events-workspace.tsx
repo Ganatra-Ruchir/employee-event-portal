@@ -4,7 +4,7 @@ import {CalendarDays,Clock3,CheckCircle2,Users,Search,LayoutGrid,List,AlertCircl
 import type {PortalData,PortalEvent} from "@/lib/portal-model";
 import {activeRegistrations,registrationState,waitlistedRegistrations} from "@/lib/portal-model";
 import {EventCover,EventTile} from "@/components/event-discovery";
-import {MiniCalendar} from "@/components/employee-dashboard";
+import {MiniCalendar} from "@/components/mini-calendar";
 type Tab="All"|"Upcoming"|"In progress"|"Completed"|"Drafts"|"Cancelled";
 type Display="grid"|"list"|"calendar";
 const day=(s:string)=>new Date(s).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"});

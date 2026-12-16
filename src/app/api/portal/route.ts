@@ -2,7 +2,7 @@ import {sameOrigin} from "@/lib/http";
 import {sendOnboardingEmail} from "@/lib/auth/onboarding-email";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
-import {databaseEnabled,sqlPool,passwordHash,passwordValid,makeToken,hashToken,getSession,snapshot,logAudit,toPerson} from "@/lib/db/server";
+import {databaseEnabled,sqlPool,passwordHash,passwordValid,makeToken,hashToken,getSession,getSessionWithMembership,snapshot,logAudit,toPerson} from "@/lib/db/server";
 import {validateEvent,isPersonalDomain} from "@/lib/portal-model";
 import {storeEventImages} from "@/lib/media/server";
 import type {Person,PortalEvent,Company} from "@/lib/portal-model";
@@ -39,17 +39,17 @@ async function eventEditorCountry(user:Person,companyId:string):Promise<string|n
  const q=await sqlPool().query("SELECT country_code FROM v3_memberships WHERE user_id=$1 AND organization_id=$2 AND level=$3",[user.id,companyId,level]);
  return q.rows[0]?.country_code||null;
 }
-async function getSnapshot(user:Person){
+async function getSnapshot(user:Person,knownMembership?:Record<string,unknown>|null){
  let accessLevel:"root"|"country_admin"|"state_admin"|"employee"=user.role==="platform_admin"?"root":user.role==="company_admin"?"country_admin":"employee";
  let accessStateId:string|null=null;
  let accessCountryCode:string|null=null;
  if(process.env.PORTAL_V3_ENABLED==="true"&&user.role!=="platform_admin"){
-  const membership=await sqlPool().query("SELECT level,state_id,country_code FROM v3_memberships WHERE user_id=$1 AND organization_id=$2 LIMIT 1",[user.id,user.companyId]);
-  const assigned=membership.rows[0]?.level;
+  const membership=knownMembership!==undefined?knownMembership:(await sqlPool().query("SELECT level,state_id,country_code FROM v3_memberships WHERE user_id=$1 AND organization_id=$2 LIMIT 1",[user.id,user.companyId])).rows[0]||null;
+  const assigned=membership?.level;
   accessLevel=(assigned==="country_admin"&&user.role==="company_admin")?"country_admin":
     (assigned==="state_admin"&&user.role==="employee")?"state_admin":"employee";
-  accessStateId=accessLevel==="state_admin"?membership.rows[0]?.state_id||null:null;
-  accessCountryCode=accessLevel==="state_admin"||accessLevel==="country_admin"?membership.rows[0]?.country_code||null:null;
+  accessStateId=accessLevel==="state_admin"?String(membership?.state_id||"")||null:null;
+  accessCountryCode=accessLevel==="state_admin"||accessLevel==="country_admin"?String(membership?.country_code||"")||null:null;
  }
  if(user.mustChangePassword){
   return ok({enabled:true,currentId:user.id,accessLevel,accessStateId,accessCountryCode,data:{companies:[],users:[user],events:[],registrations:[],invitations:[]}});
@@ -59,8 +59,13 @@ async function getSnapshot(user:Person){
 export async function GET(req:NextRequest){
  if(!databaseEnabled())return ok({enabled:false});
  try{
-  const user=await getSession(req.cookies.get(COOKIE)?.value);
-  return user?getSnapshot(user):ok({enabled:true,currentId:null,data:null});
+  const token=req.cookies.get(COOKIE)?.value;
+  if(process.env.PORTAL_V3_ENABLED==="true"){
+   const session=await getSessionWithMembership(token);
+   return session?await getSnapshot(session.user,session.membership):ok({enabled:true,currentId:null,data:null});
+  }
+  const user=await getSession(token);
+  return user?await getSnapshot(user):ok({enabled:true,currentId:null,data:null});
  }catch(e){console.error("Portal database GET error",e);return error("Database unavailable",503);}
 }
 export async function POST(req:NextRequest){

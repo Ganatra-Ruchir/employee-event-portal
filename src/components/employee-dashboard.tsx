@@ -1,21 +1,16 @@
 "use client";
 import {useEffect,useState} from "react";
-import {CalendarDays,ChevronLeft,ChevronRight,Clock3,Leaf,Target,Award,Search,CheckCircle2,Bell,Download,MapPin,Sparkles,TrendingUp,FileText} from "lucide-react";
+import {CalendarDays,ChevronRight,Clock3,Leaf,Target,Award,Search,CheckCircle2,Bell,Download,MapPin,Sparkles,TrendingUp,FileText} from "lucide-react";
 import type {Person,PortalData,PortalEvent} from "@/lib/portal-model";
 import {registrationState} from "@/lib/portal-model";
 import {employeeImpact} from "@/lib/employee-impact";
 import {EventCover} from "@/components/event-discovery";
 import ImpactCharts from "@/components/impact-charts";
+import {MiniCalendar} from "@/components/mini-calendar";
 type Row=Record<string,string|number|null>;
 const date=(s:string)=>new Date(s).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"});
-const dayKey=(d:number|string)=>new Date(d).toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
 const num=(n:number)=>Number(n.toFixed(2));
-export function MiniCalendar({events,now,onEvent,eventLabel="Registered event"}:{events:PortalEvent[];now:number;onEvent:(id:string)=>void;eventLabel?:string}){
- const today=new Date(now),[offset,setOffset]=useState(0),[selected,setSelected]=useState("");
- const month=new Date(today.getFullYear(),today.getMonth()+offset,1,12),days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate(),leading=(month.getDay()+6)%7;
- const active=events.filter(e=>dayKey(e.startsAt)===selected);
- return <section className="evd-card evd-calendar"><h3><CalendarDays size={17}/> Mini calendar</h3><div className="evd-calendar-head"><button aria-label="Previous month" onClick={()=>{setOffset(v=>v-1);setSelected("");}}><ChevronLeft size={17}/></button><strong>{month.toLocaleDateString("en-IN",{month:"long",year:"numeric"})}</strong><button aria-label="Next month" onClick={()=>{setOffset(v=>v+1);setSelected("");}}><ChevronRight size={17}/></button></div><div className="evd-days">{["M","T","W","T","F","S","S"].map((d,i)=><small key={i}>{d}</small>)}{Array.from({length:leading},(_,i)=><span key={"blank"+i}/>)}{Array.from({length:days},(_,i)=>{const d=i+1,k=dayKey(new Date(month.getFullYear(),month.getMonth(),d,12).getTime()),registered=events.some(e=>dayKey(e.startsAt)===k);return <button key={k} type="button" className={(k===dayKey(now)?"today ":"")+(registered?"has-event ":"")+(selected===k?"selected":"")} aria-pressed={selected===k} aria-label={date(new Date(month.getFullYear(),month.getMonth(),d,12).toISOString())+(registered?", "+eventLabel.toLowerCase():"")} onClick={()=>setSelected(k)}>{d}</button>})}</div><small>● {eventLabel} · outlined today</small>{selected&&<div className="evd-calendar-selection">{active.length?active.map(e=><button key={e.id} onClick={()=>onEvent(e.id)}>{e.title}</button>):<small>No events on this date.</small>}</div>}</section>;
-}
+
 function EventRow({event,onEvent,going=false}:{event:PortalEvent;onEvent:(id:string)=>void;going?:boolean}){
  return <button type="button" className="evd-event-row" onClick={()=>onEvent(event.id)}><div className="evd-thumb"><EventCover event={event}/></div><span className="evd-event-copy"><strong>{event.title}</strong><small><CalendarDays size={12}/>{date(event.startsAt)} · {new Date(event.startsAt).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",timeZone:"Asia/Kolkata"})}</small><small><MapPin size={12}/>{event.format==="online"?"Online":event.location||"Venue pending"}</small></span><span className="evd-pill">{going?"Registered":"View event"}</span></button>;
 }

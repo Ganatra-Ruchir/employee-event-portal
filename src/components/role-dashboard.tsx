@@ -7,7 +7,7 @@ import {previewWorkspace} from "@/lib/v3-preview";
 import {fetchV3Workspace} from "@/lib/v3-client-cache";
 import {eventGoal,SDG_NAMES,SDG_COLORS} from "@/lib/employee-impact";
 import {EventCover} from "@/components/event-discovery";
-import {MiniCalendar} from "@/components/employee-dashboard";
+import {MiniCalendar} from "@/components/mini-calendar";
 type Row=Record<string,string|number|null>;
 type Workspace={scope?:Row|null;members?:Row[];countries?:Row[];states?:Row[];branches?:Row[];impact?:Row[];attendance?:Row[]};
 type Route="events"|"attendance"|"people"|"companies"|"hierarchy"|"users"|"invitations";
