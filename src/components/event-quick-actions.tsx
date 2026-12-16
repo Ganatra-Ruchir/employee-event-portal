@@ -5,10 +5,10 @@ import type {PortalEvent} from "@/lib/portal-model";
 function utc(input:string){return new Date(input).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");}
 function escapeIcs(value:string){return value.replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/[,;]/g,m=>"\\"+m);}
 export function EventQuickActions({event}:{event:PortalEvent}){
- const [copied,setCopied]=useState(false);
+ const [copied,setCopied]=useState(false),[copyError,setCopyError]=useState(false);
  function shareUrl(){return new URL("/events?event="+encodeURIComponent(event.id),window.location.origin).toString();}
  async function copy(){
-  try{await navigator.clipboard.writeText(shareUrl());setCopied(true);}catch{setCopied(false);}
+  try{await navigator.clipboard.writeText(shareUrl());setCopied(true);setCopyError(false);}catch{setCopied(false);setCopyError(true);}
  }
  function downloadCalendar(){
   const body=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Elixir Foundation//Events Portal//EN","BEGIN:VEVENT",
@@ -27,7 +27,7 @@ export function EventQuickActions({event}:{event:PortalEvent}){
  google.searchParams.set("details",event.description);
  google.searchParams.set("location",event.format==="online"?"Online":event.location);
  return <div className="event-quick-actions" role="group" aria-label="Event quick actions">
-  <button type="button" onClick={()=>void copy()}>{copied?<Check size={15}/>:<Copy size={15}/>} <span aria-live="polite">{copied?"Link copied":"Copy event link"}</span></button>
+  <button type="button" onClick={()=>void copy()}>{copied?<Check size={15}/>:<Copy size={15}/>} <span aria-live="polite">{copied?"Link copied":copyError?"Copy failed — use address bar":"Copy event link"}</span></button>
   <button type="button" onClick={downloadCalendar}><Download size={15}/> Download calendar (.ics)</button>
   <a href={google.toString()} target="_blank" rel="noopener noreferrer"><CalendarPlus size={15}/> Google Calendar <ExternalLink size={12}/></a>
  </div>;
