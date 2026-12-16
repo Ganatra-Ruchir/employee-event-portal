@@ -198,6 +198,25 @@ try{
  const unauthorizedCertificate=await fetch(certUrl,{headers:{Cookie:"elixir_session="+tokenManager},redirect:"manual"});
  assert.equal(unauthorizedCertificate.status,404,"Managers must not download another employee certificate");
  const signedOutCert=await fetch(certUrl,{redirect:"manual"});assert.ok([303,307,308].includes(signedOutCert.status),"Certificate requires session");assert.equal(new URL(signedOutCert.headers.get("location"),base).pathname,"/profile");
+ 
+ const locationBase={organization_id:org,country_code:"IN"};
+ const createdState=await write("/api/v3",{...locationBase,action:"state",name:"  New    CI State  "},tokenManager);
+ assert.equal(createdState.status,200);const newState=createdState.body.id;assert.ok(newState);
+ assert.equal((await write("/api/v3",{...locationBase,action:"state",name:"new ci state"},tokenManager)).status,409);
+ assert.equal((await write("/api/v3",{...locationBase,action:"stateRename",state_id:newState,name:"Gujarat"},tokenManager)).status,409);
+ assert.equal((await write("/api/v3",{...locationBase,action:"stateRename",state_id:newState,name:"CI Renamed State"},tokenManager)).status,200);
+ assert.equal((await write("/api/v3",{...locationBase,action:"stateRename",state_id:newState,name:"State bypass"},biharToken)).status,403);
+ const newBranch=await write("/api/v3",{...locationBase,action:"branch",state_id:newState,name:"CI New Branch"},tokenManager);assert.equal(newBranch.status,200);
+ assert.equal((await write("/api/v3",{...locationBase,action:"branch",state_id:newState,name:" ci new branch "},tokenManager)).status,409);
+ assert.equal((await write("/api/v3",{...locationBase,action:"branchRename",state_id:newState,branch_id:newBranch.body.id,name:"CI Renamed Branch"},tokenManager)).status,200);
+ const badEmail=await write("/api/v3",{...locationBase,action:"provision",level:"state_admin",state_id:newState,name:"CI Admin",email:"user@bihar"},tokenManager);assert.equal(badEmail.status,400);
+ const createdAdmin=await write("/api/v3",{...locationBase,action:"provision",level:"state_admin",state_id:newState,name:"CI Admin",email:"new-ci-admin@ci-company.example"},tokenManager);assert.equal(createdAdmin.status,200);
+ const editedAdmin=await write("/api/v3",{...locationBase,action:"stateAdminUpdate",state_id:newState,user_id:createdAdmin.body.employeeId,name:"Renamed CI Admin",email:"renamed-ci-admin@ci-company.example",department:"Operations"},tokenManager);assert.equal(editedAdmin.status,200);
+ assert.equal((await write("/api/v3",{...locationBase,action:"stateAdminStatus",state_id:newState,user_id:createdAdmin.body.employeeId,status:"suspended"},biharToken)).status,403);
+ assert.equal((await write("/api/v3",{...locationBase,action:"stateAdminStatus",state_id:newState,user_id:createdAdmin.body.employeeId,status:"suspended"},tokenManager)).status,200);
+ assert.equal((await write("/api/v3",{...locationBase,action:"stateAdminStatus",state_id:newState,user_id:createdAdmin.body.employeeId,status:"active"},tokenManager)).status,200);
+ assert.equal((await write("/api/v3",{...locationBase,action:"stateAdminReset",state_id:newState,user_id:createdAdmin.body.employeeId},tokenManager)).status,200);
+ console.log("PASS hierarchy create-then-provision, normalized duplicates, scoped rename, state admin edit/suspend/reset and email validation");
  console.log("PASS verified participation certificate eligibility and ownership");
  await db.query("UPDATE events SET payload=jsonb_set(payload,'{countryCode}',to_jsonb('IN'::text)) WHERE id=$1",[event]);
  const customDoc=await PDFDocument.create();customDoc.addPage([842,595]).drawText("Certificate of participation",{x:100,y:500});

@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import {useConfirm} from "@/components/confirm-dialog";
 
 type Entry=Record<string,string|number|null>;
 const asText=(value:unknown)=>typeof value==="string"?value:"";
@@ -7,7 +8,8 @@ type EmployeeDraft={userId:string;name:string;email:string;department:string;job
 const emptyDraft:EmployeeDraft={userId:"",name:"",email:"",department:"",jobTitle:"",phone:""};
 
 /** Access control is enforced in /api/v3 using the employee's real membership. */
-export default function V3ScopedPeople({members,scope,onRefresh}:{members:Entry[];scope:Entry|null;onRefresh:()=>Promise<void>}){
+export default function V3ScopedPeople({members,scope,states,branches,onRefresh}:{members:Entry[];scope:Entry|null;states:Entry[];branches:Entry[];onRefresh:()=>Promise<void>}){
+ const confirm=useConfirm();
  const [query,setQuery]=useState(""),[draft,setDraft]=useState<EmployeeDraft>(emptyDraft);
  const [expandedId,setExpandedId]=useState<string|null>(null),[showAll,setShowAll]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[success,setSuccess]=useState("");
@@ -35,7 +37,7 @@ export default function V3ScopedPeople({members,scope,onRefresh}:{members:Entry[
  return <section className="v3-scoped-people" aria-label="Employees assigned to your country or state">
   <div className="v3-daily-actions" style={{justifyContent:"space-between",alignItems:"center"}}>
    <div><h3>Manage assigned employees ({employees.length})</h3><p className="ep-hint">Only employees in your assigned country or state appear here. Employee permissions are checked by the server.</p></div>
-   <label>Search employees<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, email or employee ID"/></label>
+   <label>Search employees<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setShowAll(false);setExpandedId(null);setDraft(emptyDraft);}} placeholder="Name, email or employee ID"/></label>
   </div>
   {error&&<div className="ep-error" role="alert">{error}</div>}
   {success&&<div className="ep-success" role="status">{success}</div>}
@@ -48,21 +50,21 @@ export default function V3ScopedPeople({members,scope,onRefresh}:{members:Entry[
   {selected&&<form className="ep-panel v3-form" onSubmit={e=>{e.preventDefault();void execute("employeeUpdate",selected,{name:draft.name,email:draft.email,department:draft.department,job_title:draft.jobTitle,phone:draft.phone});}}>
     <h3>Edit {asText(selected.full_name)}</h3>
     <label>Full name<input required minLength={2} maxLength={100} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))}/></label>
-    <label>Work email<input required type="email" value={draft.email} onChange={e=>setDraft(d=>({...d,email:e.target.value}))}/></label>
-    <label>Department<input value={draft.department} onChange={e=>setDraft(d=>({...d,department:e.target.value}))}/></label>
-    <label>Job title<input value={draft.jobTitle} onChange={e=>setDraft(d=>({...d,jobTitle:e.target.value}))}/></label>
-    <label>Phone<input type="tel" value={draft.phone} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))}/></label>
+    <label>Work email<input required type="email" maxLength={254} value={draft.email} onChange={e=>setDraft(d=>({...d,email:e.target.value}))}/></label>
+    <label>Department<input maxLength={100} value={draft.department} onChange={e=>setDraft(d=>({...d,department:e.target.value}))}/></label>
+    <label>Job title<input maxLength={100} value={draft.jobTitle} onChange={e=>setDraft(d=>({...d,jobTitle:e.target.value}))}/></label>
+    <label>Phone<input type="tel" maxLength={25} value={draft.phone} onChange={e=>setDraft(d=>({...d,phone:e.target.value}))}/></label>
     <div className="v3-daily-actions"><button className="ep-button primary" type="submit" disabled={busy}>Save changes</button><button className="ep-button secondary" type="button" disabled={busy} onClick={()=>setDraft(emptyDraft)}>Cancel</button></div>
    </form>}
   <div className="v3-list">{(showAll?visible:visible.slice(0,5)).map(m=><div key={asText(m.user_id)}>
    <strong>{asText(m.full_name)}</strong>
    <span>{asText(m.email)} · {asText(m.department)||"No department"} · {asText(m.status)||"active"}</span>
-   <span>State: {asText(m.state_id)||"Not assigned"} · Branch: {asText(m.branch_id)||"State-wide"}</span>
+   <span>State: {asText(states.find(s=>s.id===m.state_id)?.name)||"Not assigned"} · Branch: {asText(branches.find(b=>b.id===m.branch_id)?.name)||"State-wide"}</span>
    <button type="button" className="ep-button secondary" aria-expanded={expandedId===asText(m.user_id)} onClick={()=>{setExpandedId(v=>v===asText(m.user_id)?null:asText(m.user_id));setDraft(emptyDraft);}}>{expandedId===asText(m.user_id)?"Hide actions":"Manage employee"}</button>
    {expandedId===asText(m.user_id)&&<div className="v3-daily-actions cc-employee-actions">
     <button type="button" className="ep-button secondary" disabled={busy} onClick={()=>{setCredentials(null);setDraft({userId:asText(m.user_id),name:asText(m.full_name),email:asText(m.email),department:asText(m.department),jobTitle:asText(m.job_title),phone:asText(m.phone)});}}>Edit</button>
-    <button type="button" className="ep-button secondary" disabled={busy} onClick={()=>{const status=m.status==="suspended"?"active":"suspended";if(window.confirm((status==="suspended"?"Suspend ":"Reactivate ")+asText(m.full_name)+"?"))void execute("employeeStatus",m,{status});}}>{m.status==="suspended"?"Reactivate":"Suspend"}</button>
-    <button type="button" className="ep-button secondary" disabled={busy} onClick={()=>{if(window.confirm("Reset the password for "+asText(m.email)+"? Existing sessions will be signed out."))void execute("employeeReset",m);}}>Reset password</button>
+    <button type="button" className="ep-button secondary" disabled={busy} onClick={async()=>{const status=m.status==="suspended"?"active":"suspended";if((await confirm({title:(status==="suspended"?"Suspend ":"Reactivate ")+asText(m.full_name)+"?",message:status==="suspended"?"This employee will be signed out.":"This employee will be allowed to sign in.",confirmLabel:status==="suspended"?"Suspend":"Reactivate",danger:status==="suspended"})).confirmed)void execute("employeeStatus",m,{status});}}>{m.status==="suspended"?"Reactivate":"Suspend"}</button>
+    <button type="button" className="ep-button secondary" disabled={busy} onClick={async()=>{if((await confirm({title:"Reset employee password?",message:"Existing sessions will be signed out for "+asText(m.email)+".",confirmLabel:"Reset password",danger:true})).confirmed)void execute("employeeReset",m);}}>Reset password</button>
    </div>}
   </div>)}
   {visible.length>5&&<button type="button" className="ep-button secondary" onClick={()=>setShowAll(v=>!v)}>{showAll?"Show first 5":"Show all "+visible.length+" employees"}</button>}

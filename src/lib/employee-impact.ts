@@ -23,6 +23,6 @@ export function employeeImpact(data:PortalData,userId:string,companyId:string|nu
   const mark=data.v3?.attendanceMarks?.find(m=>m.eventId===r.eventId&&m.userId===userId);
   if(mark?.status==="absent")outcomes.absent++;else if(mark?.status==="present"||attended.has(r.eventId))outcomes.present++;else outcomes.unmarked++;
  }
- const monthly=Array.from({length:6},(_,i)=>{const d=new Date(now);d.setDate(1);d.setMonth(d.getMonth()-5+i);const y=d.getFullYear(),m=d.getMonth();return {label:d.toLocaleDateString("en",{month:"short"}),hours:[...attended.entries()].reduce((sum,[id,r])=>{const t=new Date(events.get(id)!.startsAt);return sum+(t.getFullYear()===y&&t.getMonth()===m?Math.max(0,Number(r.volunteer_minutes)||0)/60:0);},0)};});
+ const monthly=Array.from({length:6},(_,i)=>{const d=new Date(now+19800000);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-5+i);const y=d.getUTCFullYear(),m=d.getUTCMonth();return {label:d.toLocaleDateString("en",{month:"short",timeZone:"UTC"}),hours:[...attended.entries()].reduce((sum,[id,r])=>{const t=new Date(Date.parse(events.get(id)!.startsAt)+19800000);return sum+(t.getUTCFullYear()===y&&t.getUTCMonth()===m?Math.max(0,Number(r.volunteer_minutes)||0)/60:0);},0)};});
  return {goals,unassigned,outcomes,monthly,attended:attended.size};
 }

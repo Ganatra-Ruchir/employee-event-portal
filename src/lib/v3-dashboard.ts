@@ -4,8 +4,8 @@ export type DashboardMember={user_id:string;level:string;state_id:string|null;br
 export type DashboardState={id:string;name:string};
 export type DashboardBranch={id:string;state_id:string};
 export function monthBounds(now:number):[number,number]{
- const d=new Date(now);
- return [new Date(d.getFullYear(),d.getMonth(),1).getTime(),new Date(d.getFullYear(),d.getMonth()+1,1).getTime()];
+ const d=new Date(now+19800000);
+ return [Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)-19800000,Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)-19800000];
 }
 export function peopleMetrics(members:DashboardMember[],data:PortalData,now:number){
  const employees=members.filter(m=>m.level==="employee");
