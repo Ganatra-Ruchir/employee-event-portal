@@ -377,12 +377,14 @@ export async function POST(req:NextRequest){
    const existing=await pool.query("SELECT id,organization_id,created_by,payload FROM events WHERE id=$1",[text(e.id,120)]);
    if(existing.rowCount&&existing.rows[0].organization_id!==user.companyId)return denied();
    const prior=existing.rows[0]?.payload as PortalEvent|undefined;
+   if(prior?.status==="cancelled")return error("Cancelled events cannot be edited. Duplicate the event instead.",409);
+   if(prior?.status==="published"&&e.status==="draft")return error("Published events cannot be moved back to draft.",409);
    if(assignedState&&prior?.stateId!==undefined&&prior.stateId!==assignedState)return denied();
    if(assignedState&&existing.rowCount&&!prior?.stateId)return denied();
    if(assignedState&&e.stateId&&e.stateId!==assignedState)return denied();
    if(prior&&e.stateId!==undefined&&e.stateId!==prior.stateId)return error("An existing event cannot change its assigned state",409);
    if(editorCountry&&prior?.countryCode&&prior.countryCode!==editorCountry)return denied();
-   if(editorCountry&&prior&&!prior.countryCode&&!prior.stateId&&existing.rows[0]?.created_by!==user.id)return denied();
+   if(editorCountry&&prior&&!prior.countryCode&&!prior.stateId&&existing.rows[0]?.created_by!==user.id){const legacyOwner=await pool.query("SELECT 1 FROM v3_memberships WHERE user_id=$1 AND organization_id=$2 AND country_code=$3 AND level='country_admin'",[existing.rows[0].created_by,user.companyId,editorCountry]);if(!companyAdmin||!legacyOwner.rowCount)return denied();}
    if(editorCountry&&e.countryCode&&e.countryCode!==editorCountry)return denied();
    // Trim speaker text so names don't carry stray spaces into cards, labels and screen-reader text.
    const speakers=Array.isArray(e.speakers)?e.speakers.map(s=>({...s,name:text(s.name,120),jobTitle:text(s.jobTitle,120),company:text(s.company,120),
@@ -399,7 +401,7 @@ export async function POST(req:NextRequest){
    // Compare instants, not strings: older rows store the same time in other ISO formats.
    const sameTime=(a?:string,b?:string)=>Boolean(a)&&Boolean(b)&&new Date(a!).getTime()===new Date(b!).getTime();
    if(prior&&new Date(prior.startsAt).getTime()<=now&&(!sameTime(prior.startsAt,event.startsAt)||!sameTime(prior.endsAt,event.endsAt)))return error("An event that has started cannot change its scheduled dates.",409);
-   if(prior&&event.status==="cancelled"&&prior.status!=="cancelled"&&new Date(prior.endsAt).getTime()<=now){
+   if(prior&&event.status==="cancelled"&&new Date(prior.endsAt).getTime()<=now){
     const verified=await pool.query("SELECT 1 FROM v3_contributions WHERE event_id=$1 LIMIT 1",[event.id]);
     if(verified.rowCount)return error("Completed events with verified contributions cannot be cancelled.",409);
    }
@@ -415,7 +417,10 @@ export async function POST(req:NextRequest){
     await client.query("BEGIN");
     const present=await client.query("SELECT * FROM events WHERE id=$1 FOR UPDATE",[event.id]);
     if(present.rowCount){
+      if(present.rows[0].status==="cancelled"||present.rows[0].status==="published"&&event.status==="draft"){await client.query("ROLLBACK");return error("Event status changed. Refresh before editing.",409);}
+      if(new Date(present.rows[0].starts_at).getTime()<=Date.now()&&(!sameTime(present.rows[0].starts_at,event.startsAt)||!sameTime(present.rows[0].ends_at,event.endsAt))){await client.query("ROLLBACK");return error("Event dates are locked after the start.",409);}
       if(present.rows[0].organization_id!==user.companyId||assignedState&&present.rows[0].payload?.stateId!==assignedState||present.rows[0].payload?.stateId!==event.stateId||editorCountry&&present.rows[0].payload?.countryCode&&present.rows[0].payload.countryCode!==editorCountry){await client.query("ROLLBACK");return denied();}
+      if(editorCountry&&!present.rows[0].payload?.countryCode&&!present.rows[0].payload?.stateId&&present.rows[0].created_by!==user.id&&!(await client.query("SELECT 1 FROM v3_memberships WHERE user_id=$1 AND organization_id=$2 AND country_code=$3 AND level='country_admin'",[present.rows[0].created_by,user.companyId,editorCountry])).rowCount){await client.query("ROLLBACK");return denied();}
       const reserved=await client.query("SELECT count(*)::int AS count FROM registrations WHERE event_id=$1 AND status='going'",[event.id]);
       if(Number(reserved.rows[0].count)>cap){await client.query("ROLLBACK");return error("Capacity cannot be below registered attendees");}
       await client.query("UPDATE events SET title=$1,status=$2,starts_at=$3,ends_at=$4,capacity=$5,waitlist_enabled=$6,payload=$7::jsonb,updated_at=now() WHERE id=$8",

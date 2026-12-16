@@ -125,12 +125,29 @@ try{
     if(route==="attendance"&&viewport.width===1440){const cards=page.locator(".att-visual-card");if(await cards.count()){await cards.first().click();await page.locator(".cc-att-table").waitFor();await page.getByRole("button",{name:/Back to attendance/}).click();await page.locator(".att-visual-grid").waitFor();console.log("PASS attendance card and back",email);}}
     checked++;console.log("PASS",label);
    }
-   if(viewport.width===1440&&email.startsWith("country")){
+   if((email.startsWith("country")||email.startsWith("state"))&&(viewport.width===1440||viewport.width===390)){
     await page.locator('.ep-top-navigation button[data-view="events"]').click();
     await page.getByRole("button",{name:/Create event/i}).first().click();
-    await page.locator("form.ep-form").waitFor();
+    const form=page.locator(".evs-event-form");await form.waitFor();
+    assert.equal(await form.locator("details[open]").count(),0,"Optional event settings should be collapsed");
     assert.equal(await page.getByRole("button",{name:/Add speaker/i}).count(),0,"Event creation offers an unwanted speaker control");
-    console.log("PASS speaker-free event creation");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"Compact event form overflows viewport");
+    if(viewport.width===1440){
+     await form.getByLabel("Event title").fill("CI compact event");
+     await form.getByLabel("Description").fill("A fictional event for testing create and edit.");
+     await form.getByLabel("Venue or address").fill("CI venue");
+     await form.getByRole("button",{name:"Save draft",exact:true}).click();
+     await page.locator(".ep-page-head h1").filter({hasText:"CI compact event"}).waitFor();
+     await page.locator(".evs-detail-edit").getByRole("button",{name:"Edit event",exact:true}).click();
+     await form.getByLabel("Event title").fill("CI compact event updated");
+     await form.getByRole("button",{name:"Publish event",exact:true}).click();
+     await page.locator(".ep-page-head h1").filter({hasText:"CI compact event updated"}).waitFor();
+     await page.locator(".evs-detail-edit").getByRole("button",{name:"Edit event",exact:true}).click();
+     await form.getByLabel("Description").fill("Updated published event.");
+     await form.getByRole("button",{name:"Save changes",exact:true}).click();
+     await page.locator(".ep-detail-copy").getByText("Updated published event.").waitFor();
+    }
+    console.log("PASS compact create/edit event form",email,viewport.width);
    }
    if(viewport.width===1440){
     const buttons=page.locator(".ep-top-navigation button.ep-nav-link");

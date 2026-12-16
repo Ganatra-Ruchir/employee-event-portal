@@ -56,7 +56,7 @@ async function writeImage(value:string,org:string,event:string,part:string){
 export async function storeEventImages(event:PortalEvent,previous?:PortalEvent):Promise<PortalEvent>{
  const next={...event};
  // Never accept storage object keys from the client. Existing keys are taken from DB.
- next.bannerStorageKey=previous?.bannerStorageKey;
+ next.bannerStorageKey=event.bannerDataUrl===""?undefined:previous?.bannerStorageKey;
  if(next.bannerDataUrl?.startsWith(prefix)){
   next.bannerStorageKey=await writeImage(next.bannerDataUrl,next.companyId,next.id,"banner");
  }
