@@ -590,7 +590,7 @@ function PortalApplication(){
     setEditingCompany(null);goto("companies");flash("Company saved.");
   }
   function changeCompanyStatus(c:Company){
-    if(remote){if(!window.confirm("Change status for "+c.name+"?"))return;void remoteAction("companyStatus",{companyId:c.id},"Organization status updated.");return;}
+    if(remote){void (async()=>{const status=c.status==="active"?"suspended":"active";if((await confirmAction({title:(status==="suspended"?"Suspend ":"Reactivate ")+c.name+"?",message:status==="suspended"?"All organization members will be signed out.":"Organization members can sign in again.",confirmLabel:status==="suspended"?"Suspend":"Reactivate",danger:status==="suspended"})).confirmed)void remoteAction("companyStatus",{companyId:c.id,status},"Organization status updated.");})();return;}
     if(current?.role!=="platform_admin")return;
     const status=c.status==="active"?"suspended":"active";
     if(!window.confirm((status==="suspended"?"Suspend":"Reactivate")+" "+c.name+"?"))return;
@@ -615,7 +615,7 @@ function PortalApplication(){
     void remoteAction("approveUser",{userId:person.id},"Account approved.");
   }
   function changeUserStatus(person:Person){
-    if(remote){if(!window.confirm("Change account status for "+person.fullName+"?"))return;void remoteAction("userStatus",{userId:person.id},"Account status updated.");return;}
+    if(remote){void (async()=>{const status=person.status==="active"?"suspended":"active";if((await confirmAction({title:(status==="suspended"?"Suspend ":"Reactivate ")+person.fullName+"?",message:status==="suspended"?"Existing sessions will be revoked.":"The account can sign in again.",confirmLabel:status==="suspended"?"Suspend":"Reactivate",danger:status==="suspended"})).confirmed)void remoteAction("userStatus",{userId:person.id,status},"Account status updated.");})();return;}
     if(current?.role!=="platform_admin"||person.role==="platform_admin")return;
     const status=person.status==="active"?"suspended":"active";
     if(!window.confirm((status==="suspended"?"Suspend":"Reactivate")+" "+person.email+"?"))return;
@@ -813,7 +813,7 @@ function PortalApplication(){
               <div className="ep-compact-registration-action">
                 {current.role==="platform_admin"?<div className="ep-hint">Monitoring only</div>:data.registrations.some(r=>r.eventId===selected.id&&r.userId===current.id&&(r.status==="going"||r.status==="waitlisted"))?
                   <><div className="ep-success">{waitlistPosition(selected.id,current.id,data)>0?"Waitlist #"+waitlistPosition(selected.id,current.id,data):"You're going"}</div><Action kind="secondary" onClick={()=>modifyRegistration(selected,true)} disabled={savingAction||!!canCancel(current,selected,data)}>Cancel RSVP</Action></>:
-                  ["closed","started","cancelled","draft"].includes(registrationState(selected,data,now))?
+                  ["closed","started","cancelled","draft","full"].includes(registrationState(selected,data,now))?
                   <div className="ep-registration-closed" role="status"><strong>{registrationLabel(selected,data,now)}</strong><span>{canRegister(current,selected,data)||"Registration is not open."}</span></div>:
                   <><Action disabled={savingAction||!!canRegister(current,selected,data)} onClick={()=>modifyRegistration(selected,false)}>{remainingPlaces(selected,data)===0?"Join waitlist":"Attend"}</Action>{canRegister(current,selected,data)&&<p className="ep-hint">{canRegister(current,selected,data)}</p>}</>}
               </div>
@@ -828,7 +828,7 @@ function PortalApplication(){
               <h2>About this event</h2><p>{selected.description}</p>
               <dl><div><dt>Starts</dt><dd>{dateText(selected.startsAt)}</dd></div><div><dt>Ends</dt><dd>{dateText(selected.endsAt)}</dd></div>
                 {selected.format!=="online"&&<div><dt>Location</dt><dd>{selected.location} <a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(selected.location)} target="_blank" rel="noopener noreferrer">Open in Maps</a></dd></div>}
-                {selected.format!=="in_person"&&<div><dt>Online link</dt><dd>{activeRegistrations(selected.id,data).some(r=>r.userId===current.id)||current.role==="company_admin"?<a href={selected.onlineLink} target="_blank" rel="noopener noreferrer">Join online event</a>:"Available after RSVP"}</dd></div>}
+                {selected.format!=="in_person"&&<div><dt>Online link</dt><dd>{activeRegistrations(selected.id,data).some(r=>r.userId===current.id)||canManageEvent(selected)?<a href={selected.onlineLink} target="_blank" rel="noopener noreferrer">Join online event</a>:"Available after RSVP"}</dd></div>}
                 <div><dt>Organiser</dt><dd>{(()=>{const host=data.users.find(u=>u.email===selected.contactEmail)||data.users.find(u=>u.id===selected.createdBy);return host?.fullName?<>{host.fullName} · </>:null;})()}<a href={"mailto:"+selected.contactEmail}>{selected.contactEmail}</a></dd></div>
                 <div><dt>Available places</dt><dd>{remainingPlaces(selected,data)} of {selected.capacity}</dd></div>
                 {selected.deadline&&<div><dt>Registration closes</dt><dd>{dateText(selected.deadline)}</dd></div>}
@@ -860,13 +860,13 @@ function PortalApplication(){
           </div>
           {editingEmployeeId&&companyPeople.some(p=>p.id===editingEmployeeId&&p.role==="employee")&&<EmployeeEditor key={editingEmployeeId} person={companyPeople.find(p=>p.id===editingEmployeeId)!}
             onSave={values=>employeeAction("editEmployee",values)}
-            onStatus={person=>employeeAction("changeEmployeeStatus",{userId:person.id})}
+            onStatus={person=>employeeAction("changeEmployeeStatus",{userId:person.id,status:person.status==="active"?"suspended":"active"})}
             onClose={()=>setEditingEmployeeId(null)}/>}
           <PeopleDirectory people={employeeFilter==="All"?companyPeople:companyPeople.filter(p=>p.status===employeeFilter)}
             search={directorySearch} onSearch={setDirectorySearch} selfId={current.id} onRole={remote?changeRole:undefined}
             onEdit={remote?p=>setEditingEmployeeId(p.id):undefined}
             onResetPassword={remote?p=>void resetPassword(p):undefined}
-            onStatus={remote?p=>{if(window.confirm((p.status==="active"?"Suspend ":"Reactivate ")+p.fullName+"? "+(p.status==="active"?"They will lose portal access until reactivated.":"Their portal access will be restored.")))void employeeAction("changeEmployeeStatus",{userId:p.id});}:undefined}/>
+            onStatus={remote?p=>{if(window.confirm((p.status==="active"?"Suspend ":"Reactivate ")+p.fullName+"? "+(p.status==="active"?"They will lose portal access until reactivated.":"Their portal access will be restored.")))void employeeAction("changeEmployeeStatus",{userId:p.id,status:p.status==="active"?"suspended":"active"});}:undefined}/>
         </>}
         {view==="companies"&&current.role==="platform_admin"&&<>
           <WorkspaceHeading eyebrow="PARTNER MANAGEMENT" title="Organizations" description="Every partner, approved email domain and their activity."
