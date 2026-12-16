@@ -21,7 +21,6 @@
     "pg": "8.16.3",
     "@aws-sdk/client-s3": "^3.900.0",
     "@aws-sdk/s3-request-presigner": "^3.900.0",
-    "@neondatabase/auth": "0.7.0-beta",
     "countrycitystatejson": "26.11.1001",
     "pdf-lib": "1.17.1",
     "sharp": "0.34.5",

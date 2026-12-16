@@ -1,32 +1,39 @@
 import {NextRequest,NextResponse} from "next/server";
-import {databaseEnabled,getSession,sqlPool} from "@/lib/db/server";
+import {databaseEnabled,getSessionWithMembership,sqlPool} from "@/lib/db/server";
 import {mediaOwner,readMedia} from "@/lib/media/server";
-
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-
 const notFound=()=>new NextResponse(null,{status:404,headers:{"Cache-Control":"no-store"}});
-
-/** Streams an event banner, speaker photo or profile photo to a signed-in viewer who may see it. */
 export async function GET(req:NextRequest){
  if(!databaseEnabled())return notFound();
  const key=req.nextUrl.searchParams.get("key")||"";
- const owner=mediaOwner(key);
- if(!owner)return notFound();
  try{
-  const user=await getSession(req.cookies.get("elixir_session")?.value);
-  if(!user)return new NextResponse(null,{status:401,headers:{"Cache-Control":"no-store"}});
-  const admin=user.role==="platform_admin";
-  if(owner.kind==="organization"&&!admin&&owner.organizationId!==user.companyId)return notFound();
-  if(owner.kind==="profile"&&!admin&&owner.userId!==user.id){
-   const colleague=await sqlPool().query("SELECT 1 FROM users WHERE id=$1 AND organization_id=$2",[owner.userId,user.companyId]);
-   if(!colleague.rowCount)return notFound();
+  const owner=mediaOwner(key);if(!owner)return notFound();
+  const session=await getSessionWithMembership(req.cookies.get("elixir_session")?.value);
+  if(!session)return new NextResponse(null,{status:401,headers:{"Cache-Control":"no-store"}});
+  const {user,membership:m}=session,admin=user.role==="platform_admin",v3=process.env.PORTAL_V3_ENABLED==="true",db=sqlPool();
+  if(user.mustChangePassword)return notFound();
+  if(owner.kind==="organization"){
+   if(!admin&&owner.organizationId!==user.companyId)return notFound();
+   const e=(await db.query("SELECT e.status,e.created_by,e.payload,COALESCE(e.payload->>'countryCode',st.country_code,(SELECT country_code FROM v3_memberships WHERE user_id=e.created_by AND organization_id=e.organization_id)) AS country_code FROM events e LEFT JOIN v3_states st ON st.id=e.payload->>'stateId' AND st.organization_id=e.organization_id WHERE e.id=$1 AND e.organization_id=$2",[owner.eventId,owner.organizationId])).rows[0];
+   if(!e||!(e.payload?.bannerStorageKey===key||Array.isArray(e.payload?.speakers)&&e.payload.speakers.some((s:{photoStorageKey?:string})=>s.photoStorageKey===key)))return notFound();
+   if(!admin){
+    if(v3){
+     if(!m||m.organization_id!==user.companyId||!e.country_code||m.country_code!==e.country_code)return notFound();
+     if(m.level!=="country_admin"&&e.payload.stateId&&m.state_id!==e.payload.stateId)return notFound();
+     if(e.status!=="published"&&m.level!=="country_admin"&&!(m.level==="state_admin"&&m.state_id===e.payload.stateId))return notFound();
+    }else if(user.role!=="company_admin"&&e.status!=="published")return notFound();
+   }
+  }else{
+   const target=(await db.query("SELECT u.organization_id,u.avatar_storage_key,u.show_in_attendee_lists,u.verified,m.country_code,m.state_id FROM users u LEFT JOIN v3_memberships m ON m.user_id=u.id AND m.organization_id=u.organization_id WHERE u.id=$1",[owner.userId])).rows[0];
+   if(!target||target.avatar_storage_key!==key)return notFound();
+   if(!admin&&owner.userId!==user.id){
+    if(target.organization_id!==user.companyId||!target.verified)return notFound();
+    if(v3&&(!m||m.country_code!==target.country_code||m.level!=="country_admin"&&m.state_id!==target.state_id))return notFound();
+    if((v3?m?.level==="employee":user.role==="employee")&&!target.show_in_attendee_lists)return notFound();
+   }
   }
   const {bytes,type}=await readMedia(key);
-  // Object keys are random and never reused, so the browser can keep a private copy.
-  return new NextResponse(Buffer.from(bytes),{headers:{"Content-Type":type,"Cache-Control":"private, max-age=86400, immutable","X-Content-Type-Options":"nosniff"}});
- }catch(error){
-  console.error("Media read failed",error instanceof Error?error.name:"unknown");
-  return notFound();
- }
+  return new NextResponse(Buffer.from(bytes),{headers:{"Content-Type":type,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+ }catch(e){console.error("Media read failed",e instanceof Error?e.name:"unknown");return notFound();}
 }

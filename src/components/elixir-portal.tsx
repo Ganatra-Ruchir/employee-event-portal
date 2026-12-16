@@ -30,6 +30,7 @@ import {CompanyOverview,WorkspaceHeading,WorkspaceSection} from "@/components/ad
 const RoleDashboard=dynamic(()=>import("@/components/role-dashboard"),{loading:DashboardSkeleton});
 const CompanyDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.CompanyDirectory),{loading:TableSkeleton});
 const PeopleDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.PeopleDirectory),{loading:TableSkeleton});
+const AccountApproval=dynamic(()=>import("@/components/account-approval"),{loading:FormSkeleton});
 const AccountDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.AccountDirectory),{loading:TableSkeleton});
 const InvitationDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.InvitationDirectory),{loading:TableSkeleton});
 const CompanyApplicationsAdmin=dynamic(()=>import("@/components/company-applications-admin"),{loading:TableSkeleton});
@@ -314,6 +315,7 @@ function PortalApplication(){
   const [inviteCountry,setInviteCountry]=useState("");
   const [inviteCountries,setInviteCountries]=useState<{organization_id:string;code:string;name:string}[]>([]);
   const [inviteError,setInviteError]=useState("");
+  const [approvalPerson,setApprovalPerson]=useState<Person|null>(null);
   const [profileMode,setProfileMode]=useState<"view"|"edit"|"security">("view");
   const [profileName,setProfileName]=useState<string|null>(null);
   const [profileDepartment,setProfileDepartment]=useState<string|null>(null);
@@ -611,13 +613,11 @@ function PortalApplication(){
   }
   function approveUser(person:Person){
     if(!remote){setNotice("Local sample accounts use simulated verification.");return;}
-    const reference=window.prompt("Confirm this person’s identity through a known contact, then enter the request reference shown on their signup screen: "+person.email);
-    if(!reference)return;
-    void remoteAction("approveUser",{userId:person.id,reference},"Account approved. They can now sign in.");
+    setApprovalPerson(person);
   }
   function rejectUser(person:Person){
-    if(!remote||!window.confirm("Reject the pending account request for "+person.email+"? They can submit a new request."))return;
-    void remoteAction("rejectUser",{userId:person.id},"Account request rejected.");
+    if(!remote)return;
+    void (async()=>{if((await confirmAction({title:"Reject account request?",message:person.fullName+" · "+person.email+". They can submit a new request.",confirmLabel:"Reject request",danger:true})).confirmed)await remoteAction("rejectUser",{userId:person.id},"Account request rejected.");})();
   }
   function changeUserStatus(person:Person){
     if(remote){void (async()=>{const status=person.status==="active"?"suspended":"active";if((await confirmAction({title:(status==="suspended"?"Suspend ":"Reactivate ")+person.fullName+"?",message:status==="suspended"?"Existing sessions will be revoked.":"The account can sign in again.",confirmLabel:status==="suspended"?"Suspend":"Reactivate",danger:status==="suspended"})).confirmed)void remoteAction("userStatus",{userId:person.id,status},"Account status updated.");})();return;}
@@ -904,7 +904,8 @@ function PortalApplication(){
         {view==="users"&&current.role==="platform_admin"&&<>
           <WorkspaceHeading eyebrow="ELIXIR FOUNDATION · ACCOUNTS" title="Account management" description="Review signup requests, approve or reject access, and manage accounts across organizations."/>
           {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
-          <AccountDirectory onEdit={remote?p=>setRootEditId(p.id):undefined} people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onGrantAdmin={remote?grantInvitedAdmin:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
+          {approvalPerson&&<AccountApproval key={approvalPerson.id} person={approvalPerson} companyName={data.companies.find(c=>c.id===approvalPerson.companyId)?.name||"Company"} onClose={()=>setApprovalPerson(null)} onApprove={async details=>{const result=await remoteRequest("approveUser",{userId:approvalPerson.id,...details});if(result.error)return result.error;if(result.data)setData(result.data);else await remoteRefresh();invalidateV3Workspace();setApprovalPerson(null);setNotice("Account approved. They can now sign in.");return null;}}/>}
+           <AccountDirectory now={now} onEdit={remote?p=>setRootEditId(p.id):undefined} people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onGrantAdmin={remote?grantInvitedAdmin:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
         </>}
         {view==="profile"&&<>
           <div className="cc-page-heading"><div><div className="ed-eyebrow">YOUR ACCOUNT</div><h1>Profile & settings</h1><p>Account details, privacy and security in one place.</p></div>
