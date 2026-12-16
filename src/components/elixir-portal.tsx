@@ -108,12 +108,12 @@ function googleCalendarUrl(event:PortalEvent){
     details:event.summary,location:event.format==="online"?"Online":event.location});
   return "https://calendar.google.com/calendar/render?"+params.toString();
 }
-function EventEditor({event,data,onSave,onBack}:{event:PortalEvent;data:PortalData;onSave:(event:PortalEvent)=>Promise<string|null>;onBack:()=>void}){
+function EventEditor({event,data,now,onSave,onBack}:{event:PortalEvent;data:PortalData;now:number;onSave:(event:PortalEvent)=>Promise<string|null>;onBack:()=>void}){
   const [form,setForm]=useState<PortalEvent>({...event});
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[uploading,setUploading]=useState(false);
   const [advanced,setAdvanced]=useState(!event.contactEmail),errorRef=useRef<HTMLDivElement>(null);
   const confirm=useConfirm(),isNew=!data.events.some(e=>e.id===event.id);
-  const started=!isNew&&Date.parse(event.startsAt)<=Date.now(),published=!isNew&&event.status==="published";
+  const started=!isNew&&Date.parse(event.startsAt)<=now,published=!isNew&&event.status==="published";
   const dirty=JSON.stringify(form)!==JSON.stringify(event),booked=activeRegistrations(event.id,data).length;
   const update=<K extends keyof PortalEvent>(key:K,value:PortalEvent[K])=>setForm(old=>({...old,[key]:value}));
   const fail=(message:string)=>{setError(message);requestAnimationFrame(()=>errorRef.current?.focus());};
@@ -778,7 +778,7 @@ function PortalApplication(){
           <code>{resetResult.temporaryPassword}</code>
           <div className="ep-reset-actions"><button type="button" onClick={()=>{void navigator.clipboard.writeText(resetResult.temporaryPassword).then(()=>setNotice("Temporary password copied."),()=>setNotice("Copy the password by selecting it."));}}>Copy</button><button type="button" onClick={()=>setResetResult(null)}>Done</button></div>
         </div>}
-        {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>{setEditingEvent(null);if(data.events.some(e=>e.id===editingEvent.id))openEvent(editingEvent.id);else goto("events");}}/>}
+        {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} now={now} onSave={saveEvent} onBack={()=>{setEditingEvent(null);if(data.events.some(e=>e.id===editingEvent.id))openEvent(editingEvent.id);else goto("events");}}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
         {((view==="home"||view==="achievements")&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onAchievements={()=>goto("achievements")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"home"}/></SkeletonContext.Provider> }
         {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}

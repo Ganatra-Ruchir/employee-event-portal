@@ -101,7 +101,7 @@ try{
  await db.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,level) VALUES($1,$2,'IN','country_admin')",[oldCreator,org]);
  await db.query("UPDATE events SET created_by=$2,payload=(payload-'countryCode')||jsonb_build_object('createdBy',$2::text) WHERE id=$1",[countryEvent.id,oldCreator]);
  const legacyList=await api("/api/portal",{headers:{Cookie:"elixir_session="+tokenManager}});
- assert.equal(legacyList.body.data.events.find(e=>e.id===countryEvent.id).countryCode,"IN","Existing country ownership shown in manager UI");
+ assert.equal(legacyList.status,200);assert.equal(legacyList.body.data.events.find(e=>e.id===countryEvent.id)?.countryCode,"IN","Existing country ownership shown in manager UI");
  assert.equal((await write("/api/portal",{action:"saveEvent",args:{event:{...countryEvent,title:"Legacy event updated"}}},gbToken)).status,403,"Foreign country manager cannot edit legacy event");
  assert.equal((await write("/api/portal",{action:"saveEvent",args:{event:{...countryEvent,title:"Legacy event updated"}}},tokenManager)).status,200,"Same-country manager can edit legacy event");
  console.log("PASS published event editing and legacy country ownership");
