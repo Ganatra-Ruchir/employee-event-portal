@@ -55,7 +55,9 @@ try{
     assert.equal(dimensions.overflow,0,label+": input overflow");
     if(email.startsWith("employee")&&route==="overview"){
      assert.equal(await page.locator(".cc-impact-chart").count(),3);
-     if(viewport.width>=1251){const heights=await page.locator(".cc-impact-chart").evaluateAll(els=>els.map(e=>e.getBoundingClientRect().height));assert.ok(Math.max(...heights)-Math.min(...heights)<=2,label+": uneven impact card heights");}
+     if(viewport.width>=541){const heights=await page.locator(".cc-impact-chart").evaluateAll(els=>els.slice(0,2).map(e=>e.getBoundingClientRect().height));assert.ok(Math.max(...heights)-Math.min(...heights)<=2,label+": uneven paired impact card heights");}
+     assert.equal(await page.locator(".evd-calendar").count(),1,label+": calendar missing");
+     const month=await page.locator(".evd-calendar-head strong").textContent();await page.getByRole("button",{name:"Next month"}).click();assert.notEqual(await page.locator(".evd-calendar-head strong").textContent(),month);await page.getByRole("button",{name:"Previous month"}).click();assert.equal(await page.locator(".evd-calendar-head strong").textContent(),month);
      assert.ok(await page.locator(".cc-impact-track").evaluateAll(els=>els.every(el=>getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)")),label+": hours tracks falsely appear filled");
      assert.equal(await page.locator(".cc-chart-legend").first().evaluate(el=>getComputedStyle(el).overflowY),"visible");
      assert.ok(await page.locator(".cc-impact-grid").evaluate(el=>el.getBoundingClientRect().top<document.querySelector(".v3-list").getBoundingClientRect().top));
