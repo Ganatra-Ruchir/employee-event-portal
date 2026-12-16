@@ -1,7 +1,6 @@
 import {validWorkEmail,normalizeWorkEmail} from "@/lib/location-validation";
 import {makeRecurringDrafts} from "@/lib/recurring-events";
 import {sameOrigin} from "@/lib/http";
-import {sendOnboardingEmail} from "@/lib/auth/onboarding-email";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
 import {databaseEnabled,sqlPool,passwordHash,passwordValid,makeToken,hashToken,getSession,getSessionWithMembership,snapshot,logAudit,toPerson} from "@/lib/db/server";
@@ -280,7 +279,6 @@ export async function POST(req:NextRequest){
    const org=await pool.query("SELECT o.name FROM organization_domains d JOIN organizations o ON o.id=d.organization_id WHERE d.domain=$1 AND d.organization_id=$2 AND o.status='active'",[domain,companyId]);
    if(!org.rowCount)return error("Email domain does not belong to the active organization");
    if((await pool.query("SELECT 1 FROM users WHERE email=$1",[email])).rowCount)return error("Account already exists");
-   if(!process.env.RESEND_API_KEY||!process.env.ONBOARDING_FROM_EMAIL)return error("Manager email delivery is not configured. Configure RESEND_API_KEY and ONBOARDING_FROM_EMAIL first.",503);
    let countryCode="";
    if(process.env.PORTAL_V3_ENABLED==="true"){
     countryCode=text(args.countryCode,20).toUpperCase();
@@ -289,18 +287,18 @@ export async function POST(req:NextRequest){
     if(!countryCode&&countries.rows.length===1)countryCode=countries.rows[0].code;
     if(!countries.rows.some((row:{code:string})=>row.code===countryCode))return error("Select the manager's assigned country before creating access.",400);
    }
-   const id=randomUUID(),initialPassword=makeToken().slice(0,24);
+   const id=randomUUID();
    const client=await pool.connect();
    try{
     await client.query("BEGIN");
-    await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status,must_change_password,v3_temporary_password_expires_at) VALUES($1,$2,$3,$4,'Management','company_admin',$5,true,'active',true,now()+interval '24 hours')",[id,managerName,email,await passwordHash(initialPassword),companyId]);
-    if(countryCode)await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,level) VALUES($1,$2,$3,\'country_admin\')",[id,companyId,countryCode]);
-    await logAudit(client,user,"manager.provisioned",id,companyId);
-    const loginUrl=new URL("/login",req.url).toString();
-    await sendOnboardingEmail({to:email,name:managerName,organization:org.rows[0].name,employeeId:"MGR-"+id.slice(0,8).toUpperCase(),temporaryPassword:initialPassword,loginUrl});
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",[email]);
+    if((await client.query("SELECT 1 FROM users WHERE email=$1",[email])).rowCount){await client.query("ROLLBACK");return error("Account already exists",409);}
+    const created=await client.query("INSERT INTO invitations(id,email,organization_id,manager_name,country_code) VALUES($1,$2,$3,$4,$5) ON CONFLICT(email) WHERE NOT accepted DO NOTHING RETURNING id",[id,email,companyId,managerName,countryCode||null]);
+    if(!created.rowCount){await client.query("ROLLBACK");return error("An invitation already exists for this email. Copy or revoke it in invitation history.",409);}
+    await logAudit(client,user,"manager.invited",id,companyId);
     await client.query("COMMIT");
    }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
-   return ok({success:true,emailed:true,email,employeeId:"MGR-"+id.slice(0,8).toUpperCase(),data:await snapshot(user)});
+   return ok({success:true,emailed:false,email,data:await snapshot(user)});
   }
   if(action==="revokeInvitation"){
     if(!requireAdmin(user))return denied();

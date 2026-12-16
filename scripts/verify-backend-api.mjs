@@ -39,6 +39,25 @@ try{
  await db.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,payload) VALUES($1,$2,$3,'CI Completed Volunteer Event','published',now()-interval '2 hours',now()-interval '1 hour',50,'{}'::jsonb)",[event,org,manager]);
  await db.query("INSERT INTO registrations(id,event_id,user_id,status) VALUES($1,$2,$3,'going')",[uuid(),event,employee]);
  for(const [id,token] of [[root,tokenRoot],[manager,tokenManager]])await db.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash("sha256").update(token).digest("hex"),id]);
+  // Free, OTP-bound manager invitation; no external email provider required.
+  const invitedEmail="invited-manager@ci-company.example";
+  const inviteArgs={email:invitedEmail,name:"Invited Manager",companyId:org,countryCode:"IN"};
+  assert.equal((await write("/api/portal",{action:"invite",args:inviteArgs},tokenManager)).status,403,"Only platform admins invite managers");
+  const invitation=await write("/api/portal",{action:"invite",args:inviteArgs},tokenRoot);
+  assert.equal(invitation.status,200,JSON.stringify(invitation.body));
+  assert.equal(invitation.body.emailed,false);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM users WHERE email=$1",[invitedEmail])).rows[0].n,0,"No manager until OTP");
+  const pending=(await db.query("SELECT id,manager_name,country_code,accepted FROM invitations WHERE email=$1",[invitedEmail])).rows[0];
+  assert.equal(pending.country_code,"IN");assert.equal(pending.accepted,false);
+  assert.equal((await write("/api/portal",{action:"invite",args:inviteArgs},tokenRoot)).status,409);
+  const invitedPreflight=await api("/api/portal/register?email="+encodeURIComponent(invitedEmail));
+  assert.equal(invitedPreflight.status,200);assert.equal(invitedPreflight.body.managerSetup,true);
+  const withoutOtp=await write("/api/portal/register",{email:invitedEmail,name:"Invited Manager",password:"Test-only-password123"});
+  assert.ok([403,503].includes(withoutOtp.status),"Unverified manager rejected");
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM users WHERE email=$1",[invitedEmail])).rows[0].n,0);
+  assert.equal((await write("/api/portal",{action:"revokeInvitation",args:{invitationId:pending.id}},tokenRoot)).status,200);
+  assert.equal((await api("/api/portal/register?email="+encodeURIComponent(invitedEmail))).body.managerSetup,false);
+  console.log("PASS manager invitation without email provider, role guard, duplicate prevention, OTP requirement and revocation");
  // Multi-country permission matrix within one company: IN managers must not read or modify GB staff/events.
  const gbState=uuid(),gbManager=uuid(),gbEmployee=uuid(),gbToken=uuid();
  await db.query("INSERT INTO v3_countries(organization_id,code,name) VALUES($1,'GB','United Kingdom')",[org]);

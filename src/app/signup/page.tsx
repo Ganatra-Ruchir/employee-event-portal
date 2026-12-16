@@ -11,7 +11,7 @@ export default function SignupPage(){
  const [step,setStep]=useState<Step>("details");
  const [name,setName]=useState(""),[email,setEmail]=useState(""),[department,setDepartment]=useState("");
  const [password,setPassword]=useState(""),[confirm,setConfirm]=useState(""),[otp,setOtp]=useState("");
- const [company,setCompany]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[rootSetup,setRootSetup]=useState(false);
+ const [company,setCompany]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[rootSetup,setRootSetup]=useState(false),[managerSetup,setManagerSetup]=useState(false);
  const mail=email.trim().toLowerCase();
  const formattedName=name.trim().replace(/\s+/g," ").replace(/(^|\s)\p{L}/gu,c=>c.toLocaleUpperCase());
  async function start(e:React.FormEvent){
@@ -22,7 +22,7 @@ export default function SignupPage(){
    const r=await fetch("/api/portal/register?email="+encodeURIComponent(mail),{cache:"no-store"});
    const detail=await r.json();
    if(!r.ok){setMessage(detail.error||"Your company has not been registered.");return;}
-   setRootSetup(detail.rootSetup===true);
+   setRootSetup(detail.rootSetup===true);setManagerSetup(detail.managerSetup===true);
    if(detail.rootSetup&&password.length<14){setMessage("Platform administrator passwords must contain at least 14 characters.");return;}
    const sign=await emailAuthClient.signUp.email({name:formattedName,email:mail,password});
    if(sign.error){
@@ -59,15 +59,15 @@ export default function SignupPage(){
    const r=await fetch("/api/portal/register",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:formattedName,email:mail,password,department:department.trim()})});
    const data=await r.json();
    if(!r.ok){setMessage(data.error||"Unable to finish registration.");return;}
-   setRootSetup(data.rootSetup===true);setPassword("");setConfirm("");setOtp("");setStep("done");
+   setRootSetup(data.rootSetup===true);setManagerSetup(data.managerSetup===true);setPassword("");setConfirm("");setOtp("");setStep("done");
   }catch{setMessage("Verification failed. Try again.");}finally{setBusy(false);}
  }
  return <main className="join-page"><section className="join-wrap">
   <header className="join-top"><Link href="/login">← Back to sign in</Link><strong>Employee Volunteer System</strong></header>
   <div className="join-grid"><article className="join-panel">
-   <small>{rootSetup?"PLATFORM OWNER SIGNUP · EMAIL OTP":"SECURE SIGNUP · EMAIL OTP"}</small>
-   <h1>{step==="details"?"Create your account":step==="otp"?"Verify your work email":rootSetup?"Platform administrator ready":"Registration received"}</h1>
-   <p>{step==="details"?"Use your approved work email. During initial platform setup, only the authorized owner can register.":step==="otp"?"Enter the verification code sent to "+mail+" ("+company+").":rootSetup?"Your verified root administrator account is active.":"Your work email is verified. Your employee account is ready to use."}</p>
+   <small>{rootSetup?"PLATFORM OWNER SIGNUP · EMAIL OTP":managerSetup?"MANAGER SIGNUP · EMAIL OTP":"SECURE SIGNUP · EMAIL OTP"}</small>
+   <h1>{step==="details"?"Create your account":step==="otp"?"Verify your work email":rootSetup?"Platform administrator ready":managerSetup?"Manager account ready":"Registration received"}</h1>
+   <p>{step==="details"?"Use your approved work email. During initial platform setup, only the authorized owner can register.":step==="otp"?"Enter the verification code sent to "+mail+" ("+company+").":rootSetup?"Your verified root administrator account is active.":managerSetup?"Your verified manager account is active.":"Your work email is verified. Your employee account is ready to use."}</p>
    <div className="join-steps"><span className={step==="details"?"active":""}>1 · Details</span><span className={step==="otp"?"active":""}>2 · Email OTP</span><span className={step==="done"?"active":""}>3 · Access</span></div>
    {step==="details"&&<form onSubmit={start}>
     <label>Full name<input required autoComplete="name" value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={100} placeholder="Your full name"/></label>
@@ -86,7 +86,7 @@ export default function SignupPage(){
     <button disabled={busy||!otp.trim()} type="submit">{busy?"Verifying…":"Verify and register"}<ArrowRight size={17}/></button>
     <div className="join-actions"><button type="button" onClick={resend} disabled={busy}>Resend OTP</button><button type="button" disabled={busy} onClick={()=>setStep("details")}>Change email</button></div>
    </form>}
-   {step==="done"&&<div className="join-done"><CheckCircle2 size={38}/><strong>Email verified</strong><p>{rootSetup?"Sign in to create your first company.":"You can sign in now and see your company’s events."}</p><button onClick={()=>router.push("/login")}>Go to sign in <ArrowRight size={17}/></button></div>}
+   {step==="done"&&<div className="join-done"><CheckCircle2 size={38}/><strong>Email verified</strong><p>{rootSetup?"Sign in to create your first company.":managerSetup?"Sign in to manage your assigned country.":"You can sign in now and see your company’s events."}</p><button onClick={()=>router.push("/login")}>Go to sign in <ArrowRight size={17}/></button></div>}
   </article>
   <aside className="join-panel join-aside"><ShieldCheck size={36}/><h2>Secure company event access</h2><p>One-time email verification helps confirm you own your work email. No admin approval is required after successful email verification. Company admins still control administrator access and suspensions.</p><div className="join-tip"><Mail size={18}/> Check your work inbox for a verification code. If it does not arrive, check spam or request another code.</div></aside></div>
  </section></main>;
