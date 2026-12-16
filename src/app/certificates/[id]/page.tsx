@@ -13,7 +13,7 @@ export default async function CertificatePage({params}:{params:Promise<{id:strin
  const {id}=await params;
  if(process.env.PORTAL_V3_ENABLED!=="true"||!databaseEnabled()||!id||id.length>200)notFound();
  const session=await getSessionWithMembership((await cookies()).get("elixir_session")?.value);
- if(!session)redirect("/");
+ if(!session)redirect("/profile");
  const user=session.user;
  if(user.role!=="employee"||!user.verified||user.mustChangePassword||!user.companyId||session.membership?.level!=="employee")notFound();
  const result=await sqlPool().query(`SELECT e.title,e.starts_at,c.volunteer_minutes,c.verified_at,o.name AS organization_name
@@ -23,7 +23,7 @@ export default async function CertificatePage({params}:{params:Promise<{id:strin
  if(!row)notFound();
  const date=(value:string|Date)=>new Intl.DateTimeFormat("en-IN",{dateStyle:"long",timeZone:"Asia/Kolkata"}).format(new Date(value));
  return <main className="evs-certificate-page">
-  <nav className="evs-certificate-actions" aria-label="Certificate actions"><Link href="/overview">Back to portal</Link><PrintCertificate/></nav>
+  <nav className="evs-certificate-actions" aria-label="Certificate actions"><Link href="/profile">Back to profile</Link><PrintCertificate/></nav>
   <article className="evs-certificate">
    <p className="evs-cert-brand">EMPLOYEE VOLUNTEER SYSTEM</p>
    <p className="evs-cert-kicker">VERIFIED ATTENDANCE</p>
