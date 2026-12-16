@@ -13,19 +13,23 @@ import {fetchPortalSnapshot,invalidatePortalSnapshot} from "@/lib/portal-client-
 import {createDemoData,DEMO_DATA_VERSION} from "@/lib/demo-data";
 import {GoingFaces, EventCover} from "@/components/event-discovery";
 import dynamic from "next/dynamic";
-const LoadingWorkspace=()=> <section className="ep-panel" aria-busy="true" role="status"><p>Loading workspace…</p></section>;
-const EmployeeEvents=dynamic(()=>import("@/components/employee-events"),{loading:LoadingWorkspace});
-const EventsWorkspace=dynamic(()=>import("@/components/events-workspace"),{loading:LoadingWorkspace});
-const V3Workspace=dynamic(()=>import("@/components/v3-workspace"),{loading:()=> <section className="ep-panel" aria-busy="true"><p>Opening team workspace…</p></section>});
-const SpeakerGallery=dynamic(()=>import("@/components/speaker-gallery").then(m=>m.SpeakerGallery),{loading:()=> <div className="ep-hint">Loading speaker cards…</div>});
+import {WorkspaceSkeleton,ContextSkeleton,SkeletonContext,InitialSkeleton,LoadingError} from "@/components/workspace-skeleton";
+const EventSkeleton=()=> <WorkspaceSkeleton kind="events"/>;
+const TableSkeleton=()=> <WorkspaceSkeleton kind="table"/>;
+const DashboardSkeleton=()=> <WorkspaceSkeleton kind="dashboard"/>;
+const FormSkeleton=()=> <WorkspaceSkeleton kind="form"/>;
+const EmployeeEvents=dynamic(()=>import("@/components/employee-events"),{loading:EventSkeleton});
+const EventsWorkspace=dynamic(()=>import("@/components/events-workspace"),{loading:EventSkeleton});
+const V3Workspace=dynamic(()=>import("@/components/v3-workspace"),{loading:ContextSkeleton});
+const SpeakerGallery=dynamic(()=>import("@/components/speaker-gallery").then(m=>m.SpeakerGallery),{loading:FormSkeleton});
 import {CompanyOverview,WorkspaceHeading,WorkspaceSection} from "@/components/admin-workspace";
-const RoleDashboard=dynamic(()=>import("@/components/role-dashboard"),{loading:LoadingWorkspace});
-const CompanyDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.CompanyDirectory),{loading:LoadingWorkspace});
-const PeopleDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.PeopleDirectory),{loading:LoadingWorkspace});
-const AccountDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.AccountDirectory),{loading:LoadingWorkspace});
-const InvitationDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.InvitationDirectory),{loading:LoadingWorkspace});
-const CompanyApplicationsAdmin=dynamic(()=>import("@/components/company-applications-admin"),{loading:LoadingWorkspace});
-const EmployeeEditor=dynamic(()=>import("@/components/employee-editor").then(m=>m.EmployeeEditor),{loading:LoadingWorkspace});
+const RoleDashboard=dynamic(()=>import("@/components/role-dashboard"),{loading:DashboardSkeleton});
+const CompanyDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.CompanyDirectory),{loading:TableSkeleton});
+const PeopleDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.PeopleDirectory),{loading:TableSkeleton});
+const AccountDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.AccountDirectory),{loading:TableSkeleton});
+const InvitationDirectory=dynamic(()=>import("@/components/admin-directory").then(m=>m.InvitationDirectory),{loading:TableSkeleton});
+const CompanyApplicationsAdmin=dynamic(()=>import("@/components/company-applications-admin"),{loading:TableSkeleton});
+const EmployeeEditor=dynamic(()=>import("@/components/employee-editor").then(m=>m.EmployeeEditor),{loading:FormSkeleton});
 import {PersonAvatar} from "@/components/person-avatar";
 import {optimizeLocalAvatar,optimizePngAvatar,MAX_AVATAR_SOURCE_BYTES} from "@/lib/avatar-optimization";
 import {EventQuickActions} from "@/components/event-quick-actions";
@@ -724,8 +728,8 @@ export default function ElixirPortal(){
     if(result.data)setData(result.data);
     if(result.email&&result.temporaryPassword){setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});window.scrollTo({top:0,behavior:"smooth"});}
   }
-  if(!ready)return <main className="ep-loading" role="status"><span className="ep-loading-mark" aria-hidden="true">E</span><span>Loading your events…</span></main>;
-  if(remoteError&&remote)return <main className="ep-loading" role="alert">Database connection error: {remoteError}. Refresh to retry.</main>;
+  if(!ready)return <InitialSkeleton/>;
+  if(remoteError&&remote)return <main className="evs-initial-error"><LoadingError message={remoteError} onRetry={()=>window.location.reload()}/></main>;
   if(!current)return showAuth?
     <AuthPage data={data} onLogin={login} onSignup={signup} onVerified={verify} onReset={reset} remoteMode={remote} onBack={()=>{setShowAuth(false);window.history.replaceState(null,"","/");}}/>:
     <PublicLanding onEnter={()=>{setShowAuth(true);window.history.pushState(null,"","/?auth=login");}}/>;
@@ -779,7 +783,7 @@ export default function ElixirPortal(){
         </div>}
         {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} onSave={saveEvent} onBack={()=>{if(selectedEvent&&new URLSearchParams(window.location.search).get("event")===selectedEvent)goto("event");else goto("events");}}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
-        {(view==="home"&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"?view:"home"}/> }
+        {(view==="home"&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"?view:"home"}/></SkeletonContext.Provider> }
         {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}
         {view==="home"&&(current.role==="platform_admin"||isCountryAdmin||isStateAdmin)&&<RoleDashboard key={current.id} user={current} data={data} remote={remote} role={current.role==="platform_admin"?"root":isStateAdmin?"state_admin":"country_admin"} now={now} onEvent={openEvent} onNavigate={goto}/>}
         {view==="home"&&current.role==="company_admin"&&!isCountryAdmin&&company&&<CompanyOverview data={data} current={current} company={company} now={now} onEvent={e=>openEvent(e.id)}/>}
