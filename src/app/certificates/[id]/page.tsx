@@ -21,6 +21,8 @@ export default async function CertificatePage({params}:{params:Promise<{id:strin
  WHERE e.id=$1 AND c.user_id=$2 AND e.organization_id=$3 AND ${certificateEligibilitySql} LIMIT 1`,[id,user.id,user.companyId]);
  const row=result.rows[0];
  if(!row)notFound();
+ const custom=await sqlPool().query("SELECT 1 FROM evs_certificate_templates WHERE event_id=$1 AND organization_id=$2",[id,user.companyId]);
+ if(custom.rowCount)return <main className="evs-certificate-page"><nav className="evs-certificate-actions"><Link href="/profile">Back to profile</Link><a href={"/api/certificates/"+encodeURIComponent(id)}>Download personalized PDF</a></nav><article className="evs-certificate"><p className="evs-cert-brand">EMPLOYEE VOLUNTEER SYSTEM</p><h1>Your certificate is ready</h1><h2>{user.fullName}</h2><h3>{row.title}</h3><p>The event manager has provided a personalized certificate design. Download your PDF above.</p><p>Access is checked against the current verified attendance record.</p></article></main>;
  const date=(value:string|Date)=>new Intl.DateTimeFormat("en-IN",{dateStyle:"long",timeZone:"Asia/Kolkata"}).format(new Date(value));
  return <main className="evs-certificate-page">
   <nav className="evs-certificate-actions" aria-label="Certificate actions"><Link href="/profile">Back to profile</Link><PrintCertificate/></nav>
