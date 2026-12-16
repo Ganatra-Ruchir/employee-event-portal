@@ -210,7 +210,7 @@ function CompanyEditor({company,data,onSave,onBack}:{company?:Company;data:Porta
       <h2>Company details</h2>
       <FormRow label="Company name"><input required value={name} onChange={e=>setName(e.target.value)}/></FormRow>
       <FormRow label="Work email domains (comma separated)"><textarea rows={3} required value={domains} onChange={e=>setDomains(e.target.value)} placeholder="northwind.example, northwind-group.example"/></FormRow>
-      <p className="ep-hint">Employees with an allowed domain can join this company. Admin access always requires an invitation or promotion.</p>
+      <p className="ep-hint">To change a company email domain, add the new domain first, update existing account emails, then remove the old domain. Domains still used by accounts cannot be removed.</p>
       {error&&<div className="ep-error" role="alert">{error}</div>}
       <div className="ep-actions"><Action kind="secondary" onClick={onBack}>Discard</Action><Action type="submit">Save company</Action></div>
     </form>
