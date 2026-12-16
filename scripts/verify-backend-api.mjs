@@ -1,6 +1,7 @@
 import {randomUUID,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import pg from "pg";
+import {PDFDocument} from "pdf-lib";
 const address=process.env.CI_TEST_DATABASE_URL;
 if(process.env.CI!=="true"||!address)throw Error("CI database required");
 const target=new URL(address);
@@ -198,6 +199,31 @@ try{
  assert.equal(unauthorizedCertificate.status,404,"Managers must not download another employee certificate");
  const signedOutCert=await fetch(certUrl,{redirect:"manual"});assert.ok([303,307,308].includes(signedOutCert.status),"Certificate requires session");assert.equal(new URL(signedOutCert.headers.get("location"),base).pathname,"/profile");
  console.log("PASS verified participation certificate eligibility and ownership");
+ await db.query("UPDATE events SET payload=jsonb_set(payload,'{countryCode}',to_jsonb('IN'::text)) WHERE id=$1",[event]);
+ const customDoc=await PDFDocument.create();customDoc.addPage([842,595]).drawText("Certificate of participation",{x:100,y:500});
+ const sourceBytes=await customDoc.save();
+ const templatePath="/api/certificate-template/"+encodeURIComponent(event),pdfPath="/api/certificates/"+encodeURIComponent(event);
+ const field={x:.5,y:.49,width:.76,size:4,color:"#24563e",font:"serif",alignment:"center"};
+ const submitTemplate=async(action,token)=>{const form=new FormData();form.set("template",new Blob([sourceBytes],{type:"application/pdf"}),"certificate.pdf");form.set("field",JSON.stringify(field));form.set("action",action);return fetch(base+templatePath,{method:"POST",headers:{Origin:base,Cookie:"elixir_session="+token},body:form});};
+ assert.equal((await submitTemplate("preview",employeeToken)).status,403,"Employee cannot configure templates");
+ assert.equal((await submitTemplate("preview",biharToken)).status,403,"Other state cannot configure a company-wide event");
+ const samplePdf=await submitTemplate("preview",tokenManager);
+ assert.equal(samplePdf.status,200,"Manager can preview PDF");
+ assert.equal((await PDFDocument.load(await samplePdf.arrayBuffer())).getPageCount(),1);
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM evs_certificate_templates WHERE event_id=$1",[event])).rows[0].n,0,"Preview must not activate");
+ const activated=await submitTemplate("activate",tokenManager);
+ assert.equal(activated.status,201,"Manager activates template: "+await activated.text());
+ assert.equal((await submitTemplate("activate",tokenManager)).status,409,"Active template is immutable");
+ const ownPdf=await fetch(base+pdfPath,{headers:{Cookie:"elixir_session="+employeeToken}});
+ assert.equal(ownPdf.status,200,"Verified employee receives custom PDF");
+ assert.equal((await PDFDocument.load(await ownPdf.arrayBuffer())).getPageCount(),1);
+ assert.equal((await fetch(base+pdfPath,{headers:{Cookie:"elixir_session="+tokenManager}})).status,404,"Manager cannot download employee certificate");
+ assert.equal((await fetch(base+pdfPath)).status,401,"Unauthenticated download refused");
+ await db.query("UPDATE v3_attendance_marks SET status='absent' WHERE event_id=$1 AND user_id=$2",[event,employee]);
+ assert.equal((await fetch(base+pdfPath,{headers:{Cookie:"elixir_session="+employeeToken}})).status,404,"Corrected attendance removes PDF access");
+ await db.query("UPDATE v3_attendance_marks SET status='present' WHERE event_id=$1 AND user_id=$2",[event,employee]);
+ console.log("PASS automatic custom certificate preview, activation, ownership, PDF rendering and attendance correction");
+
 
  assert.equal((await db.query("SELECT volunteer_minutes FROM v3_contributions WHERE event_id=$1 AND user_id=$2",[event,employee])).rows[0].volunteer_minutes,90);
  const cancelVerifiedPast=await write("/api/portal",{action:"cancelEvent",args:{eventId:event,reason:"incorrect history"}},tokenManager);
