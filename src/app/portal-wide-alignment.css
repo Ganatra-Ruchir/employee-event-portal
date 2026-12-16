@@ -177,3 +177,22 @@
 .ep-shell.ep-shell.ep-shell .ep-main :is(th,td){text-align:left!important}
 .ep-shell.ep-shell.ep-shell :is(button,a,input,select,textarea):focus-visible{outline:2px solid #286232!important;outline-offset:2px!important}
 @media(max-width:640px){.ep-shell.ep-shell.ep-shell .ep-main{padding:10px!important}}
+
+/* Employee impact: equal cards, honest empty states, legible charts. */
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-grid{align-items:stretch!important;gap:10px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-grid .cc-impact-chart{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;height:auto!important;min-width:0!important;margin:0!important;padding:14px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-chart>h3{margin:0!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-chart>.ep-hint{margin:0!important;line-height:1.45!important;font-size:12px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-chart>.ep-hint:last-child{margin-top:auto!important;padding-top:8px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-chart-stage{display:grid!important;place-items:center!important;min-height:200px!important;height:200px!important;margin:0!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-chart-stage .cc-pie{width:min(100%,180px)!important;margin:0!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-chart-stage .cc-polar{width:min(100%,190px)!important;margin:0!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-chart-empty{display:grid;gap:6px;justify-items:center;text-align:center;max-width:240px;padding:12px;color:#595c59;font-size:13px;line-height:1.45}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-chart-empty strong{font-size:14px;color:#383536}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-track{background:transparent!important;border-bottom:1px solid #c9cec9!important;border-radius:0!important;height:130px!important;min-height:0!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-track>div{background:#286232!important;min-height:0!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-bars{margin:0!important;gap:8px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-column{font-size:12px!important}
+.ep-shell.ep-shell.ep-shell .ep-main .v3-workspace{gap:10px!important}
+@media(min-width:1251px){.ep-shell.ep-shell.ep-shell .ep-main .cc-impact-chart>p:nth-child(2){min-height:36px!important}}
+@media(max-width:640px){.ep-shell.ep-shell.ep-shell .ep-main .cc-chart-stage{min-height:175px!important;height:175px!important}}
