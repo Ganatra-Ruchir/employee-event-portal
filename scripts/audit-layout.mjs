@@ -175,7 +175,8 @@ try{
   // Initial skeletons intentionally render before hydration. Measure the final public screen.
   if(route==="/")await page.locator(".landing-hero-main").waitFor({timeout:20000});
   else if(route==="/apply")await page.locator(".landing-mark").waitFor({timeout:20000});
-  else if(route==="/signup"||route==="/login")await page.locator('input[autocomplete="username"]').waitFor({timeout:20000});
+  else if(route==="/signup")await page.locator('input[autocomplete="email"]').waitFor({timeout:20000});
+  else if(route==="/login")await page.locator('input[autocomplete="username"]').waitFor({timeout:20000});
   await page.locator(".evs-skeleton").waitFor({state:"detached"});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),route+": public mobile overflow");
   if(route==="/"||route==="/apply"){
