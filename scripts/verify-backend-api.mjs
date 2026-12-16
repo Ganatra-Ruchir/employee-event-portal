@@ -36,7 +36,7 @@ try{
  await db.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,payload) VALUES($1,$2,$3,'CI Completed Volunteer Event','published',now()-interval '2 hours',now()-interval '1 hour',50,'{}'::jsonb)",[event,org,manager]);
  await db.query("INSERT INTO registrations(id,event_id,user_id,status) VALUES($1,$2,$3,'going')",[uuid(),event,employee]);
  for(const [id,token] of [[root,tokenRoot],[manager,tokenManager]])await db.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash("sha256").update(token).digest("hex"),id]);
-  // Free, OTP-bound manager invitation; no external email provider required.
+  // Root-approved manager registration; no external email provider required.
   const invitedEmail="invited-manager@ci-company.example";
   const inviteArgs={email:invitedEmail,name:"Invited Manager",companyId:org,countryCode:"IN"};
   assert.equal((await write("/api/portal",{action:"invite",args:inviteArgs},tokenManager)).status,403);
@@ -54,8 +54,8 @@ try{
   assert.equal((await write("/api/portal",{action:"approveUser",args},tokenManager)).status,403);
   assert.equal((await write("/api/portal",{action:"approveUser",args:{...args,reference:"000000000000000000"}},tokenRoot)).status,403);
   assert.equal((await write("/api/portal",{action:"approveUser",args},tokenRoot)).status,200);
-  const approved=(await db.query("SELECT u.verified,u.role,m.country_code FROM users u JOIN v3_memberships m ON m.user_id=u.id WHERE u.id=$1",[pending.id])).rows[0];
-  assert.equal(approved.verified,true);assert.equal(approved.role,"company_admin");assert.equal(approved.country_code,"IN");
+  const approvedManager=(await db.query("SELECT u.verified,u.role,m.country_code FROM users u JOIN v3_memberships m ON m.user_id=u.id WHERE u.id=$1",[pending.id])).rows[0];
+  assert.equal(approvedManager.verified,true);assert.equal(approvedManager.role,"company_admin");assert.equal(approvedManager.country_code,"IN");
   assert.equal((await write("/api/portal",{action:"login",args:{email:invitedEmail,password:"Test-only-password123"}})).status,200);
   const employeeRequest=await write("/api/portal/register",{email:"new-request@ci-company.example",name:"Employee Request",password:"Test-only-password123"});
   assert.equal(employeeRequest.status,201);
