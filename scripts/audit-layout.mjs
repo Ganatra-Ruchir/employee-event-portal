@@ -18,7 +18,7 @@ let landingPalette=null;
 try{
  for(const viewport of viewportSizes){
   for(const [email,routes] of roles){
-   const context=await browser.newContext({viewport});
+   const context=await browser.newContext({viewport,reducedMotion:"reduce"});
    const page=await context.newPage();
    const errors=[];page.on("pageerror",e=>errors.push(e.message));
    await page.goto(base+"/?auth=login");
@@ -59,8 +59,10 @@ try{
      assert.ok(more.every(v=>!nav.includes(v)),"Duplicate primary navigation in More menu");
      await page.getByRole("button",{name:"More navigation",exact:true}).click();
     }
+    // Never certify a loading placeholder as the finished workspace.
+    await page.waitForFunction(()=>!document.querySelector(".ep-main .evs-skeleton"),{},{timeout:20000});
     navigationMs.push(Date.now()-navigationStart);
-    if((viewport.width===1440||viewport.width===768||viewport.width===390)&&["overview","attendance","companies","events","people","hierarchy","accounts","profile","impact","certificates","achievements"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":viewport.width===390?"-mobile":"")+".png",fullPage:false});
+    if((viewport.width===1440||viewport.width===768||viewport.width===390)&&["overview","attendance","companies","events","people","hierarchy","accounts","profile","impact","certificates","achievements"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":viewport.width===390?"-mobile":"")+".png",fullPage:false,animations:"disabled"});
     const dimensions=await page.evaluate(()=>{
      const main=document.querySelector(".ep-main"),nav=document.querySelector(".ep-top-navigation");
      const box=main.getBoundingClientRect(),n=nav.getBoundingClientRect(),style=getComputedStyle(main);
