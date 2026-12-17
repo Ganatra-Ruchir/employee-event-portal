@@ -2,7 +2,7 @@
  * Effective levels come from authenticated V3 membership, not users.role.
  */
 export type PortalAccessLevel="root"|"country_admin"|"state_admin"|"employee";
-export type PortalNavView="home"|"achievements"|"events"|"users"|"attendance"|"people"|"companies"|"invitations"|"hierarchy"|"profile";
+export type PortalNavView="home"|"achievements"|"events"|"users"|"attendance"|"people"|"companies"|"invitations"|"hierarchy"|"profile"|"impact"|"certificates";
 export function navigationForLevel(level:PortalAccessLevel):{daily:PortalNavView[];settings:PortalNavView[]}{
  switch(level){
   case "root":return {daily:["home","events","users"],settings:["companies","invitations","hierarchy"]};

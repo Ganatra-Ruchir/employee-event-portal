@@ -14,6 +14,7 @@ import "./portal-wide-alignment.css";
 import "./workspace-skeleton.css";
 import "./release-polish.css";
 import "./volunteer-badges.css";
+import "./instagram-mobile.css";
 export const metadata:Metadata={
   title:"Employee Volunteer System",
   description:"Secure organization events, team experiences and employee registration.",

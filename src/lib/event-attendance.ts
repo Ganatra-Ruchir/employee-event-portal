@@ -2,6 +2,7 @@ import type {Person,PortalData} from "./portal-model";
 import {eventAccess} from "./portal-model";
 import {validWalkInEmployeeId,validWalkInPhone} from "./attendance-validation";
 import {previewActor,seedPreview,type PreviewData} from "./v3-preview";
+import {prioritizeAttendance} from "./event-priority";
 import {canManageScope} from "./v3-permissions";
 export type AttendanceStatus="present"|"absent"|"unmarked";
 export type AttendanceMark={eventId:string;userId:string;status:Exclude<AttendanceStatus,"unmarked">;updatedBy:string;updatedAt:string};
@@ -16,13 +17,15 @@ function context(user:Person,input:PreviewData){
  if(!actor.scope||!["country_admin","state_admin"].includes(actor.level))throw Error("Attendance is available to country and state administrators only.");
  return {data,actor,v:data.v3!,scope:actor.scope};
 }
-export function attendanceEvents(user:Person,input:PreviewData){
- const {data}=context(user,input);
- return data.events.filter(e=>e.status==="published"&&eventAccess(user,e,data)).sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt));
+export function attendanceEvents(user:Person,input:PreviewData,now=Date.now()){
+ const {data,actor,scope}=context(user,input);
+ const events=data.events.filter(e=>e.status==="published"&&eventAccess(user,e,data)&&(!e.countryCode||e.countryCode===scope.country_code)&&(actor.level!=="state_admin"||e.stateId===scope.state_id));
+ const submitted=new Set(events.filter(e=>{const roster=attendanceRoster(user,data,e.id);return roster.rows.length>0&&roster.rows.every(r=>r.status!=="unmarked");}).map(e=>e.id));
+ return prioritizeAttendance(events,now,e=>submitted.has(e.id));
 }
 export function attendanceRoster(user:Person,input:PreviewData,eventId:string){
  const {data,actor,v,scope}=context(user,input);
- const event=data.events.find(e=>e.id===eventId&&e.status==="published"&&eventAccess(user,e,data));
+ const event=data.events.find(e=>e.id===eventId&&e.status==="published"&&eventAccess(user,e,data)&&(!e.countryCode||e.countryCode===scope.country_code)&&(actor.level!=="state_admin"||e.stateId===scope.state_id));
  if(!event)throw Error("Event is not available.");
  const people=data.users.filter(p=>p.companyId===event.companyId&&v.members.some(m=>m.user_id===p.id&&m.level==="employee"&&canManageScope(actor,m)));
  const registered=people.filter(p=>data.registrations.some(r=>r.eventId===eventId&&r.userId===p.id&&r.status==="going"));

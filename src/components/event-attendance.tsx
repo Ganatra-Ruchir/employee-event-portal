@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import {useState} from "react";
 import {previewActor,seedPreview} from "@/lib/v3-preview";
 import {canManageScope} from "@/lib/v3-permissions";
@@ -6,13 +7,14 @@ import {ArrowLeft,Check,Plus,Search,Trash2} from "lucide-react";
 import type {Person,PortalData} from "@/lib/portal-model";
 import {attendanceEvents,attendanceRoster,employeeId,saveEventAttendance,type AttendanceRow,type WalkInInput} from "@/lib/event-attendance";
 import AttendanceEventCard from "@/components/attendance-event-card";
-type Props={user:Person;data:PortalData;now:number;onSave:(data:PortalData)=>boolean};
+const CertificateTemplateEditor=dynamic(()=>import("@/components/certificate-template-editor"));
+type Props={initialEventId?:string;user:Person;data:PortalData;now:number;onSave:(data:PortalData)=>boolean};
 export default function EventAttendance(props:Props){
  const {user,data,now}=props;
- const [eventId,setEventId]=useState(""),[query,setQuery]=useState("");
- const events=attendanceEvents(user,data);
- if(eventId&&events.some(e=>e.id===eventId))return <AttendanceSheet key={eventId} {...props} eventId={eventId} onBack={()=>setEventId("")}/>;
- const visible=events.filter(e=>[e.title,e.location].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+ const [eventId,setEventId]=useState(props.initialEventId||""),[query,setQuery]=useState("");
+ const events=attendanceEvents(user,data,now);
+ if(eventId&&events.some(e=>e.id===eventId))return <AttendanceSheet key={eventId} {...props} eventId={eventId} onBack={()=>{setEventId("");window.history.replaceState(null,"","/attendance");}}/>;
+ const visible=events.filter(e=>[e.title,e.location,e.category].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
  return <section className="ep-panel v3-workspace cc-attendance att-visual-page">
   <div className="att-visual-heading"><div><div className="ed-eyebrow">DAILY OPERATIONS</div><h2>Event attendance</h2><p className="ep-hint">Choose an event to view or record attendance.</p></div><label className="cc-att-search"><Search size={17}/><input aria-label="Search events" type="search" placeholder="Search events" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
   <div className="att-visual-grid">{visible.map(e=>{const roster=attendanceRoster(user,data,e.id);return <AttendanceEventCard key={e.id} event={e} now={now} registered={roster.rows.length} present={roster.rows.filter(r=>r.status==="present").length} submitted={roster.rows.length>0&&roster.rows.every(r=>r.status!=="unmarked")} onOpen={()=>setEventId(e.id)}/>;})}{!visible.length&&<p className="ep-hint">No matching published events.</p>}</div>
@@ -27,7 +29,7 @@ function AttendanceSheet({user,data,now,onSave,eventId,onBack}:Props&{eventId:st
  const [draftId,setDraftId]=useState(""),[draftPhone,setDraftPhone]=useState(""),[employeeQuery,setEmployeeQuery]=useState("");
  const [attendanceSubmitted,setAttendanceSubmitted]=useState(()=>roster.extras.length>0||roster.rows.some(r=>r.status!=="unmarked"));
  const readOnly=Date.parse(roster.event.startsAt)>now;
- const present=rows.filter(r=>r.status==="present").length,absent=rows.length-present;
+ const present=rows.filter(r=>r.status==="present").length,absent=rows.filter(r=>r.status==="absent").length,unmarked=rows.length-present-absent;
  const visible=roster.rows.filter(r=>[r.person.fullName,employeeId(r.person),r.person.department].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
  const preview=seedPreview(data),actor=previewActor(user,preview);
  const registeredIds=new Set(preview.registrations.filter(r=>r.eventId===eventId&&r.status==="going").map(r=>r.userId));
@@ -55,8 +57,9 @@ function AttendanceSheet({user,data,now,onSave,eventId,onBack}:Props&{eventId:st
  return <section className="ep-panel v3-workspace cc-attendance">
   <button type="button" className="ep-back" onClick={()=>{if((!dirty&&!draftId&&!draftPhone)||window.confirm("Discard unsaved attendance changes?"))onBack();}}><ArrowLeft size={16}/> Back to attendance</button>
   <div><div className="ed-eyebrow">EVENT ATTENDANCE</div><h2>{roster.event.title}</h2><p className="ep-hint">{new Date(roster.event.startsAt).toLocaleString("en-IN")} · {roster.event.location||"Online"}</p></div>
-  <div className="v3-metrics cc-att-metrics">{[{label:"Registered",value:rows.length},{label:"Registered present",value:present},{label:"Absent",value:absent},{label:"Extra attendees",value:extras.length},{label:"Total present",value:present+extras.length}].map(m=><div key={m.label}><strong>{m.value}</strong><span>{m.label}</span></div>)}</div>
+  <div className="v3-metrics cc-att-metrics">{[{label:"Registered",value:rows.length},{label:"Registered present",value:present},{label:"Marked absent",value:absent},{label:"Not marked",value:unmarked},{label:"Extra attendees",value:extras.length},{label:"Total present",value:present+extras.length}].map(m=><div key={m.label}><strong>{m.value}</strong><span>{m.label}</span></div>)}</div>
   {readOnly&&<p className="ep-info">This event has not started. The roster is available to review; attendance can be marked after the event begins.</p>}
+  {roster.event.countryCode===actor.scope?.country_code&&<CertificateTemplateEditor key={eventId} eventId={eventId} remote={false} previewEligible={Date.parse(roster.event.endsAt)<=now?data.registrations.filter(r=>r.eventId===eventId&&r.status==="going"&&data.v3?.attendanceMarks?.some(a=>a.eventId===eventId&&a.userId===r.userId&&a.status==="present")&&data.v3?.contributions.some(a=>a.event_id===eventId&&a.user_id===r.userId)).length:0}/>}
   <div className="cc-att-head"><h3>Registered employees</h3><label className="cc-att-search"><Search size={16}/><input type="search" aria-label="Search registered employees" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or employee ID"/></label></div>
   <div className="ep-table-scroll cc-att-table"><table><thead><tr><th>Employee</th><th>Employee ID</th><th>Present ✓</th><th>Contribution (optional)</th></tr></thead><tbody>{visible.map(({person,userId})=>{
    const row=rows.find(r=>r.userId===userId)!;
