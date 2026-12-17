@@ -38,10 +38,10 @@ try{
      await page.locator(".cc-kpi-grid").first().waitFor({timeout:20000});
     }
     if(route==="achievements"){await page.locator(".evb-page").waitFor();assert.equal(await page.locator(".evb-grid").count(),3);await page.getByRole("button",{name:"Locked",exact:true}).click();assert.equal(await page.locator(".evb-tile.earned").count(),0);await page.getByRole("button",{name:"All badges",exact:true}).click();assert.equal(await page.locator(".evb-tile").count(),32);await page.getByRole("combobox",{name:"Filter cause badges"}).selectOption("Environment");assert.equal(await page.locator(".evb-cause-grid .evb-tile").count(),3);assert.equal(await page.locator(".evb-cause-grid .evb-illustration").count(),3);await page.getByRole("combobox",{name:"Filter cause badges"}).selectOption("all");}
-    if(route==="overview"&&email.startsWith("employee"))await page.locator(viewport.width<768?".ig-home-metrics":".cc-impact-grid").waitFor({timeout:20000});
+    if(route==="overview"&&email.startsWith("employee")){await page.locator(viewport.width<768?".evs-mobile-home":".cc-impact-grid").waitFor({timeout:20000});if(viewport.width<768){assert.equal(await page.locator(".mh-metrics>div").count(),4);assert.equal(await page.locator(".evd-dashboard").isVisible(),false);assert.ok(await page.locator(".mh-activity").evaluate(el=>el.getBoundingClientRect().top<innerHeight), "Recent activity should start above the fold");}}
     if(route==="overview"&&!email.startsWith("employee"))await page.locator(".ard-root").waitFor({timeout:20000});
     navigationMs.push(Date.now()-navigationStart);
-    if((viewport.width===1440||viewport.width===768)&&["overview","attendance","companies","events","people","hierarchy","accounts","profile"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":"")+".png",fullPage:false});
+    if((viewport.width===1440||viewport.width===768||viewport.width===390)&&["overview","attendance","companies","events","people","hierarchy","accounts","profile"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":viewport.width===390?"-mobile":"")+".png",fullPage:false});
     const dimensions=await page.evaluate(()=>{
      const main=document.querySelector(".ep-main"),nav=document.querySelector(".ep-top-navigation");
      const box=main.getBoundingClientRect(),n=nav.getBoundingClientRect(),style=getComputedStyle(main);
@@ -71,7 +71,7 @@ try{
     }
     if(route==="profile"){
      assert.equal(await page.locator(".cc-profile-details").count(),1,label+": read-only profile missing");
-     if(email.startsWith("employee")){await page.locator(".evb-profile-certificates").waitFor();assert.equal(await page.locator(".evb-profile-recognition .evb-summary").count(),1);assert.equal(await page.locator(".evb-profile-events").count(),1);}else assert.equal(await page.locator(".evb-profile-recognition").count(),0);
+     if(email.startsWith("employee")&&viewport.width>=768){await page.locator(".evb-profile-certificates").waitFor();assert.equal(await page.locator(".evb-profile-recognition .evb-summary").count(),1);assert.equal(await page.locator(".evb-profile-events").count(),1);}else if(!email.startsWith("employee"))assert.equal(await page.locator(".evb-profile-recognition").count(),0);
      assert.equal(await page.locator(".aw-profile-form").count(),0,label+": inputs shown before Edit");
      const inside=await page.locator(".cc-profile-summary").evaluate(el=>[...el.querySelectorAll("h2,p")].every(node=>node.getBoundingClientRect().right<=el.getBoundingClientRect().right+2));
      assert.ok(inside,label+": long name/email overflows profile card");

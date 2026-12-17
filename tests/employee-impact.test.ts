@@ -25,7 +25,7 @@ test("explicit SDG overrides demo fallback and ordinary events stay unassigned",
 });
 test("employee dashboard follows KPI then analytics then details order",()=>{
  const c=readFileSync(new URL("../src/components/employee-dashboard.tsx",import.meta.url),"utf8");
- const desktop=c.slice(c.indexOf('return <div className="evd-dashboard">'));
+ const desktop=c.slice(c.indexOf('<div className="evd-dashboard ig-desktop-only">'));
  const k=desktop.indexOf("Your impact at a glance"),charts=desktop.indexOf("<ImpactCharts"),events=desktop.indexOf("Upcoming registrations ("),history=desktop.indexOf("Verified contributions");
  assert.ok(k>=0&&k<charts&&charts<history&&events>=0);
  assert.match(c,/<MiniCalendar/);
@@ -34,8 +34,8 @@ test("employee dashboard follows KPI then analytics then details order",()=>{
 
 test("compact mobile home and dedicated impact analytics retain verified metrics",()=>{
  const c=readFileSync(new URL("../src/components/employee-dashboard.tsx",import.meta.url),"utf8");
- const home=c.slice(c.indexOf('return <div className="evd-dashboard">'));
- const impact=c.slice(c.indexOf('if(impactOnly)return'),c.indexOf('return <div className="evd-dashboard">'));
+ const home=c.slice(c.indexOf('<div className="evs-mobile-home"'),c.indexOf('<div className="evd-dashboard ig-desktop-only">'));
+ const impact=c.slice(c.indexOf('if(impactOnly)return'),c.indexOf('<div className="evd-dashboard ig-desktop-only">'));
  assert.ok(home.indexOf("ig-home-metrics")<home.indexOf("My volunteering goal"));
  assert.match(home,/available\?impact.attended/);
  assert.match(impact,/<ImpactCharts/);
