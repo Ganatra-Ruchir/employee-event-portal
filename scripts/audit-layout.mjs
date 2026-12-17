@@ -26,7 +26,7 @@ try{
    await page.locator('input[autocomplete="current-password"]').fill("Demo@2026!");
    await page.locator(".ep-auth-submit").click();
    await page.locator(".ep-shell .ep-main").waitFor();
-   for(const route of routes){
+   for(const route of (viewport.width<768&&email.startsWith("employee")?[...routes,"impact","certificates"]:routes)){
     const navigationStart=Date.now();
     await page.goto(base+"/"+route);
     await page.locator(".ep-shell .ep-main").waitFor();
@@ -40,8 +40,27 @@ try{
     if(route==="achievements"){await page.locator(".evb-page").waitFor();assert.equal(await page.locator(".evb-grid").count(),3);await page.getByRole("button",{name:"Locked",exact:true}).click();assert.equal(await page.locator(".evb-tile.earned").count(),0);await page.getByRole("button",{name:"All badges",exact:true}).click();assert.equal(await page.locator(".evb-tile").count(),32);await page.getByRole("combobox",{name:"Filter cause badges"}).selectOption("Environment");assert.equal(await page.locator(".evb-cause-grid .evb-tile").count(),3);assert.equal(await page.locator(".evb-cause-grid .evb-illustration").count(),3);await page.getByRole("combobox",{name:"Filter cause badges"}).selectOption("all");}
     if(route==="overview"&&email.startsWith("employee")){await page.locator(viewport.width<768?".evs-mobile-home":".cc-impact-grid").waitFor({timeout:20000});if(viewport.width<768){assert.equal(await page.locator(".mh-metrics>div").count(),4);assert.ok(await page.locator(".mh-metrics").evaluate(el=>el.getBoundingClientRect().height<=44),"Mobile KPI strip exceeds compact height");assert.equal(await page.locator(".evd-dashboard").isVisible(),false);assert.ok(await page.locator(".mh-activity").evaluate(el=>el.getBoundingClientRect().top<innerHeight), "Recent activity should start above the fold");}}
     if(route==="overview"&&!email.startsWith("employee"))await page.locator(".ard-root").waitFor({timeout:20000});
+    if(viewport.width<768&&email.startsWith("employee")){
+     const targets=route==="overview"?[".mh-welcome",".mh-metrics",".mh-goal",".mh-tabs",".mh-events"]:route==="events"?[".evs-events-density .ard-heading",".evs-event-stat-strip",".emw-toolbar",".emw-results"]:route==="impact"?[".evs-mobile-impact h1",".evs-mobile-impact .ig-metric-grid",".mi-attendance",".mi-bars"]:route==="certificates"?[".ig-certificate-page h1",".evs-certificate-stat-strip",".evs-certificate-search",".evb-certificate-row"]:null;
+     if(targets){
+      for(const selector of targets)await page.locator(selector).first().waitFor({state:"visible"});
+      await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector(".ep-main")?.scrollTo(0,0);});
+      const geometry=await page.evaluate(selectors=>{const header=document.querySelector(".ep-topbar").getBoundingClientRect(),footer=document.querySelector(".ig-bottom").getBoundingClientRect();return {header:header.bottom,footer:footer.top,blocks:selectors.map(selector=>{const el=document.querySelector(selector),r=el.getBoundingClientRect();return {selector,top:r.top,bottom:r.bottom,height:r.height};})};},targets);
+      assert.ok(geometry.blocks[0].top>=geometry.header-2,"Heading hidden behind header: "+JSON.stringify(geometry));
+      for(let i=1;i<geometry.blocks.length;i++)assert.ok(geometry.blocks[i].top-geometry.blocks[i-1].bottom<=45,"Excessive gap: "+JSON.stringify(geometry));
+      assert.ok(geometry.blocks.filter(x=>x.top>=geometry.header-2&&x.bottom<=geometry.footer+2).length>=4,"Fewer than four complete content blocks above fold: "+JSON.stringify(geometry));
+      if(route==="impact"){const donut=await page.locator(".mi-donut svg").boundingBox();assert.ok(donut&&Math.abs(donut.width-donut.height)<=1&&donut.height<=100,"Distorted or oversized attendance donut");const legend=await page.locator(".mi-legend").boundingBox();assert.ok(legend&&legend.x>=donut.x+donut.width,"Attendance legend not beside chart");}
+      if(route==="certificates"){assert.ok(await page.locator(".evb-certificate-row").first().evaluate(el=>el.getBoundingClientRect().height<=85),"Oversized certificate row");const rows=await page.locator(".evb-certificate-row").evaluateAll(els=>els.filter(el=>el.getBoundingClientRect().bottom<=document.querySelector(".ig-bottom").getBoundingClientRect().top).length);assert.ok(rows>=3,"Fewer than three certificate rows visible");}
+      if(route==="events"){const rows=await page.locator(".emw-list .evd-event-row").evaluateAll(els=>els.filter(el=>el.getBoundingClientRect().bottom<=document.querySelector(".ig-bottom").getBoundingClientRect().top).length);assert.ok(rows>=2,"Fewer than two event rows visible");}
+     }
+     await page.getByRole("button",{name:"More navigation",exact:true}).click();
+     const nav=await page.locator(".ig-bottom [data-view]").evaluateAll(els=>els.map(el=>el.dataset.view));
+     const more=await page.locator(".ig-more [data-view]").evaluateAll(els=>els.map(el=>el.dataset.view));
+     assert.ok(more.every(v=>!nav.includes(v)),"Duplicate primary navigation in More menu");
+     await page.getByRole("button",{name:"More navigation",exact:true}).click();
+    }
     navigationMs.push(Date.now()-navigationStart);
-    if((viewport.width===1440||viewport.width===768||viewport.width===390)&&["overview","attendance","companies","events","people","hierarchy","accounts","profile"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":viewport.width===390?"-mobile":"")+".png",fullPage:false});
+    if((viewport.width===1440||viewport.width===768||viewport.width===390)&&["overview","attendance","companies","events","people","hierarchy","accounts","profile","impact","certificates","achievements"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":viewport.width===390?"-mobile":"")+".png",fullPage:false});
     const dimensions=await page.evaluate(()=>{
      const main=document.querySelector(".ep-main"),nav=document.querySelector(".ep-top-navigation");
      const box=main.getBoundingClientRect(),n=nav.getBoundingClientRect(),style=getComputedStyle(main);
