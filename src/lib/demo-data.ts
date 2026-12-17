@@ -72,7 +72,8 @@ export function createDemoData(now=Date.now()):PortalData{
    data.events.push(event);
    if(status!=="published")return;
    const confirmed=ei===16?20:24+ei%9,featured=ei<12||(ei>=14&&ei<=17),order=Array.from({length:60},(_,k)=>(k+ei*7+oi*3)%60).filter(i=>i!==0);
-   const indices=featured?[0,...order]:order;const registered=indices.slice(0,confirmed);
+   const localFirst=ei===12||ei===13?[...order.filter(i=>Math.floor(i/20)===ei%3),...order.filter(i=>Math.floor(i/20)!==ei%3)]:order;
+   const indices=featured?[0,...localFirst]:localFirst;const registered=indices.slice(0,confirmed);
    const reg=(i:number,s:RegistrationStatus)=>data.registrations.push({id:eventId+"-reg-"+i,eventId,userId:employees[i].id,status:s,createdAt:date(day-7,12),waitlistedAt:s==="waitlisted"?date(day-6,12):null});
    registered.forEach((i,k)=>{
     reg(i,"going");
