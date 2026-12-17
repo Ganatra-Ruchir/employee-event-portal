@@ -131,3 +131,48 @@ html body .ep-shell .ig-more button svg:first-child{color:#a71153}
 html body .ep-shell .ig-bottom button{min-height:44px}
 html body .ep-shell .evd-dashboard.ig-desktop-only{display:none!important}
 }
+
+/* Approved option C: single-line numeric KPI strips, no individual tiles. */
+.evs-event-stat-strip{display:none}
+.evs-certificate-stat-strip{display:flex;gap:12px;margin:8px 0}
+.evs-certificate-stat-strip>div{display:flex;align-items:baseline;gap:6px}
+.evs-certificate-search{display:block;margin:6px 0}
+.evs-certificate-search input{width:100%;min-height:36px;border:1px solid #dfe3e6;border-radius:8px;padding:6px 10px;background:white;color:#142431}
+@media(max-width:767px){
+html body .ep-shell.ep-shell.ep-shell .ep-topbar .ig-mobile-brand,html body .ep-shell.ep-shell.ep-shell .ep-topbar .mh-brand-description{color:#fff!important}
+html body .ep-shell .mh-metrics,html body .ep-shell .ig-metric-grid,html body .ep-shell .evs-event-stat-strip,html body .ep-shell .evs-certificate-stat-strip{display:flex!important;align-items:center;justify-content:space-between;gap:0!important;border:1px solid #e2e5e8!important;border-radius:9px!important;background:#fff!important;padding:4px 2px!important;margin:3px 0!important;min-height:34px;box-shadow:none!important}
+html body .ep-shell .mh-metrics>div,html body .ep-shell .ig-metric-grid>div,html body .ep-shell .evs-event-stat-strip>div,html body .ep-shell .evs-certificate-stat-strip>div{display:flex!important;flex:1 1 auto;flex-direction:row!important;align-items:baseline!important;justify-content:center;gap:3px!important;background:transparent!important;min-height:0!important;padding:2px 4px!important;border-radius:0!important;white-space:nowrap}
+html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip,.evs-certificate-stat-strip)>div+div{border-left:1px solid #dfe3e6}
+html body .ep-shell :is(.mh-metrics,.ig-metric-grid)>div>svg{display:none!important}
+html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip,.evs-certificate-stat-strip) strong{font-size:17px!important;line-height:1.1!important;font-weight:750;color:#247537!important}
+html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip,.evs-certificate-stat-strip)>div:nth-child(2) strong{color:#14659b!important}
+html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip,.evs-certificate-stat-strip)>div:nth-child(3) strong{color:#b31360!important}
+html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip,.evs-certificate-stat-strip)>div:nth-child(4) strong{color:#7547a5!important}
+html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip,.evs-certificate-stat-strip) small{font-size:10px!important;line-height:1.2!important;color:#27313a!important}
+html body .ep-shell.ep-shell.ep-shell .ard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:0!important}
+html body .ep-shell.ep-shell.ep-shell .ard-kpis .cc-kpi{display:flex!important;flex-direction:row!important;align-items:baseline!important;justify-content:flex-start!important;gap:5px!important;min-height:34px!important;padding:5px 7px!important;border-bottom:1px solid #eee!important}
+html body .ep-shell.ep-shell.ep-shell .ard-kpis .cc-kpi strong{font-size:17px!important;color:#247537!important}
+html body .ep-shell.ep-shell.ep-shell .ard-kpis .cc-kpi span{font-size:10px!important}
+html body .ep-shell .employee-events-workspace .emw-kpis.ig-desktop-only{display:none!important}
+html body .ep-shell .ig-certificate-page .evb-profile-certificates{border:0!important;padding:0!important;background:transparent!important;box-shadow:none!important}
+html body .ep-shell .ig-certificate-page .evb-profile-certificates>.evd-section-head,html body .ep-shell .ig-certificate-page .evb-profile-certificates>p:not([role]){display:none!important}
+html body .ep-shell .ig-certificate-page .evb-certificate-list{display:flex!important;flex-direction:column;gap:6px!important}
+html body .ep-shell .ig-certificate-page .evb-certificate-row{display:grid!important;grid-template-columns:30px minmax(0,1fr) auto!important;align-items:center;gap:7px!important;padding:7px!important;min-height:55px!important;margin:0!important}
+html body .ep-shell .ig-certificate-page .evb-cert-icon{width:30px!important;height:30px!important}
+html body .ep-shell .ig-certificate-page .evb-cert-icon svg{width:18px!important;height:18px!important}
+html body .ep-shell .ig-certificate-page .evb-certificate-row strong{font-size:12px!important;line-height:1.2!important}
+html body .ep-shell .ig-certificate-page .evb-certificate-row small{font-size:10px!important;line-height:1.2!important}
+html body .ep-shell .ig-certificate-page .evb-certificate-row>div:nth-child(2)>small:last-child{display:none}
+html body .ep-shell .ig-certificate-page .evb-certificate-row>a{font-size:10px!important;padding:5px!important;min-height:32px!important}
+html body .ep-shell .ig-certificate-page .evb-certificate-row>small{max-width:55px;text-align:right}
+html body .ep-shell .ig-impact-page .cc-impact-chart:first-child{display:grid!important;grid-template-columns:100px minmax(0,1fr)!important;gap:6px!important;align-items:center!important}
+html body .ep-shell .ig-impact-page .cc-impact-chart:first-child h3{grid-column:1/-1;font-size:14px!important;margin:0!important}
+html body .ep-shell .ig-impact-page .cc-impact-chart:first-child>p{display:none!important}
+html body .ep-shell .ig-impact-page .cc-impact-chart:first-child .cc-chart-stage{height:100px!important;min-height:100px!important;padding:0!important;display:grid!important;place-items:center!important}
+html body .ep-shell .ig-impact-page .cc-impact-chart:first-child .cc-pie{position:relative!important;display:grid!important;place-items:center!important;width:90px!important;height:90px!important;min-height:0!important;border-radius:50%!important;aspect-ratio:1!important}
+html body .ep-shell .ig-impact-page .cc-impact-chart:first-child .evd-donut-center{position:absolute!important;inset:15px!important;transform:none!important;width:auto!important;height:auto!important;border-radius:50%!important;background:#fff!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-direction:column!important}
+html body .ep-shell .ig-impact-page .evd-donut-center strong{font-size:16px!important}
+html body .ep-shell .ig-impact-page .evd-donut-center small{font-size:9px!important}
+html body .ep-shell .ig-impact-page .cc-impact-chart:first-child .cc-chart-legend{display:grid!important;gap:4px!important;padding:0!important;margin:0!important}
+}
+@media(max-width:350px){html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip)>div{flex-wrap:wrap!important;gap:2px!important}html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip) small{font-size:9px!important}}
