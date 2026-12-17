@@ -39,3 +39,12 @@
 .ep-shell .ep-button{min-height:40px!important;border-radius:8px!important}
 .ep-shell .ep-button.primary{background:#171717!important;color:white!important;border-color:#171717!important}
 }
+
+@media(max-width:767px){
+html body .ep-shell.ep-shell.ep-shell .ep-top-navigation,html body .ep-shell.ep-shell.ep-shell .ep-topbar .ep-top-navigation,html body .ep-shell .ig-desktop-only,html body .ep-shell .ig-page-shortcut{display:none!important;visibility:hidden!important}
+html body .ep-shell.ep-shell.ep-shell .ep-topbar{flex-wrap:nowrap!important;height:56px!important;min-height:56px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main{padding-left:10px!important;padding-right:10px!important;max-width:none!important}
+.ep-shell .ard-grid>.ig-desktop-only{display:none!important}
+.ep-shell .evb-page .ard-heading{display:flex!important}
+}
+@media(min-width:768px){.ard-grid>.ig-desktop-only{display:contents}}

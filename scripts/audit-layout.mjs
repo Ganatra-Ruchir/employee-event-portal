@@ -31,7 +31,7 @@ try{
     await page.goto(base+"/"+route);
     await page.locator(".ep-shell .ep-main").waitFor();
     const expectedView=route==="overview"?"home":route==="accounts"?"users":route;
-    if(route==="profile"){await page.locator(".cc-profile-details").waitFor();}else{await page.locator(`.ep-top-navigation button.ep-nav-link[data-view="${expectedView}"][aria-current="page"]`).waitFor();}
+    if(route==="profile"){await page.locator(".cc-profile-details").waitFor();}else if(viewport.width<768){await page.locator(".ig-bottom button[aria-current=page]").waitFor();assert.equal(await page.locator(".ep-top-navigation").isVisible(),false,"Duplicate desktop navigation visible on mobile");}else{await page.locator(`.ep-top-navigation button.ep-nav-link[data-view="${expectedView}"][aria-current="page"]`).waitFor();}
     // A dynamically loaded workspace can activate its sidebar before its content is ready.
     // Wait for actual page content, so screenshots and latency describe usable screens.
     if(route==="people"||route==="hierarchy"||(route==="overview"&&email.startsWith("state"))){
@@ -126,7 +126,7 @@ try{
     checked++;console.log("PASS",label);
    }
    if((email.startsWith("country")||email.startsWith("state"))&&(viewport.width===1440||viewport.width===390)){
-    await page.locator('.ep-top-navigation button[data-view="events"]').click();
+    await page.locator(viewport.width<768?'.ig-bottom button[data-view="events"]':'.ep-top-navigation button[data-view="events"]').click();
     await page.getByRole("button",{name:/Create event/i}).first().click();
     const form=page.locator(".evs-event-form");await form.waitFor();
     assert.equal(await form.locator("details[open]").count(),0,"Optional event settings should be collapsed");
