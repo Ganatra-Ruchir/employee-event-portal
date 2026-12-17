@@ -273,3 +273,25 @@ html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .evb-kpis svg{display:n
 html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .evb-kpis strong{font-size:17px!important}
 html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .evb-kpis span{font-size:10px!important}
 }
+
+/* Role KPI strips: override the legacy desktop card grid at the source of its specificity. */
+@media(max-width:767px){
+html body .ep-shell.ep-shell.ep-shell .ep-main .ard-root .ard-kpis,
+html body .ep-shell.ep-shell.ep-shell .ep-main .emw .emw-kpis:not(.ig-desktop-only){
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:auto!important;align-items:stretch!important;gap:0!important;padding:0!important;margin:0!important;background:#fff!important;border:1px solid #e2e5e8!important;border-radius:9px!important;height:auto!important;min-height:0!important;
+}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ard-root .ard-kpis>.cc-kpi,
+html body .ep-shell.ep-shell.ep-shell .ep-main .emw .emw-kpis>.cc-kpi{
+ display:flex!important;flex-flow:row wrap!important;align-items:baseline!important;align-content:center!important;justify-content:flex-start!important;gap:3px 6px!important;min-height:34px!important;height:auto!important;padding:6px 8px!important;min-width:0!important;background:#fff!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:#27313a!important;
+}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ard-root .ard-kpis>.cc-kpi:nth-child(even),
+html body .ep-shell.ep-shell.ep-shell .ep-main .emw .emw-kpis>.cc-kpi:nth-child(even){border-left:1px solid #e2e5e8!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ard-root .ard-kpis>.cc-kpi:nth-child(n+3),
+html body .ep-shell.ep-shell.ep-shell .ep-main .emw .emw-kpis>.cc-kpi:nth-child(n+3){border-top:1px solid #e2e5e8!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ard-root .ard-kpis>.cc-kpi>strong,
+html body .ep-shell.ep-shell.ep-shell .ep-main .emw .emw-kpis>.cc-kpi>strong{font-size:17px!important;line-height:1.1!important;color:#247537!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ard-root .ard-kpis>.cc-kpi>span,
+html body .ep-shell.ep-shell.ep-shell .ep-main .emw .emw-kpis>.cc-kpi>span{font-size:11px!important;line-height:1.2!important;color:#27313a!important;min-width:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ard-root .ard-kpis>.cc-kpi>svg,
+html body .ep-shell.ep-shell.ep-shell .ep-main .emw .emw-kpis>.cc-kpi>svg{display:none!important}
+}
