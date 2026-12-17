@@ -8,6 +8,7 @@ import {fetchV3Workspace,invalidateV3Workspace} from "@/lib/v3-client-cache";
 import {WorkspaceSkeleton,LoadingError} from "@/components/workspace-skeleton";
 import {eventGoal,SDG_NAMES,SDG_COLORS} from "@/lib/employee-impact";
 import {EventCover} from "@/components/event-discovery";
+import {PersonAvatar} from "@/components/person-avatar";
 import {MiniCalendar} from "@/components/mini-calendar";
 type Row=Record<string,string|number|null>;
 type Workspace={scope?:Row|null;members?:Row[];countries?:Row[];states?:Row[];branches?:Row[];impact?:Row[];attendance?:Row[]};
@@ -30,7 +31,7 @@ function previewImpact(data:PortalData,events:PortalEvent[],ids:Set<string>,now:
   return {event_id:e.id,registered:regs.length,present,absent,unmarked:regs.length-present-absent,minutes};
  });
 }
-export default function RoleDashboard({user,data,remote,role,now,onEvent,onNavigate}:{user:Person;data:PortalData;remote:boolean;role:"root"|"country_admin"|"state_admin";now:number;onEvent:(id:string)=>void;onNavigate:(route:Route)=>void}){
+export default function RoleDashboard({user,data,remote,role,now,onEvent,onNavigate,onCreateAccount}:{user:Person;data:PortalData;remote:boolean;role:"root"|"country_admin"|"state_admin";now:number;onEvent:(id:string)=>void;onNavigate:(route:Route)=>void;onCreateAccount?:()=>void}){
  const [retry,setRetry]=useState(0);
  const [server,setServer]=useState<Workspace|null>(null),[error,setError]=useState("");
  useEffect(()=>{if(!remote)return;let live=true;fetchV3Workspace<Workspace>().then(w=>{if(live)setServer(w);}).catch(()=>{if(live)setError("Scoped analytics unavailable. Try refreshing.");});return()=>{live=false};},[remote,user.id,retry]);
@@ -59,6 +60,7 @@ export default function RoleDashboard({user,data,remote,role,now,onEvent,onNavig
  const metrics=[...(root?[{label:"Organizations",value:data.companies.filter(c=>c.status==="active").length,icon:Building2}]:[]),{label:"Employees",value:ws?employees.length:null,icon:Users},{label:"Active accounts",value:ws?active:null,icon:ShieldCheck},{label:"Verified hours",value:available?hours:null,icon:Clock3},{label:"Upcoming events",value:ws||root?upcoming.length:null,icon:CalendarDays},{label:root?"Confirmed RSVPs":"Attendance to verify",value:root?(ws?regs.length:null):(available?pending:null),icon:root?TicketCheck:AlertCircle}];
  const go=(r:Route,label:string)=><button className="evd-small-button ard-link" onClick={()=>onNavigate(r)}>{label}<ArrowRight size={14}/></button>;
  return <div className="aw-root ard-root" data-role={role}>
+ <section className="ig-profile"><div className="ig-profile-top"><PersonAvatar person={user} size={76}/><div><strong>{root?data.companies.filter(c=>c.status==="active").length:active}</strong><span>{root?"Companies":"Active"}</span></div><div><strong>{employees.length}</strong><span>Employees</span></div><div><strong>{events.length}</strong><span>Events</span></div></div><h2>{root?"Platform Admin":state?"State Manager":"Country Manager"}</h2><p>{root?"Employee Volunteer System":scopeName}</p><div className="ig-profile-actions"><button onClick={root?onCreateAccount:()=>onNavigate("people")}>{root?"Create account":"Manage people"}</button><button onClick={()=>onNavigate(root?"companies":"events")}>{root?"Manage company":"Manage events"}</button></div><div className="ig-shortcuts">{(root?[{r:"companies",label:"Companies",I:Building2},{r:"users",label:"People",I:Users},{r:"events",label:"Events",I:CalendarDays},{r:"hierarchy",label:"Hierarchy",I:Network}]:[{r:"people",label:"People",I:Users},{r:"events",label:"Events",I:CalendarDays},{r:"attendance",label:"Attendance",I:CheckCircle2},...(!state?[{r:"hierarchy",label:"Hierarchy",I:Network}]:[])]).map(({r,label,I})=><button key={r} onClick={()=>onNavigate(r as Route)}><span><I size={24}/></span>{label}</button>)}</div><div className="ig-section-label">Overview</div></section>
  <header className="ard-heading"><div><small>{root?"PLATFORM ADMINISTRATION":state?"STATE MANAGER · DAILY OPERATIONS":"COMPANY ADMINISTRATION"}</small><h1>{scopeName}</h1><p>{root?"Manage partner organizations, access and verified participation.":state?"Track your assigned state, attendance and team activity.":"Manage employee participation, locations and volunteering activity."}</p></div><span className="ard-scope"><MapPin size={16}/>{root?"All organizations":String(scope?.country_code||"Assigned scope")}</span></header>
  {error&&<div className="ep-info" role="alert">{error}</div>}
  <section className="cc-kpi-grid ard-kpis">{metrics.map(m=><div className="cc-kpi" key={m.label}><m.icon size={19}/><strong>{m.value===null?"—":fmt(m.value)}</strong><span>{m.label}</span></div>)}</section>

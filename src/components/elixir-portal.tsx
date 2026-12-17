@@ -45,7 +45,7 @@ import {EventQuickActions} from "@/components/event-quick-actions";
 import {FirstLoginPasswordChange} from "@/components/first-login-password-change";
 import {EmployeeEventNotifications} from "@/components/employee-event-notifications";
 import {
-  ArrowLeft, ArrowRight, CalendarDays, MapPin, ChevronRight,
+  ArrowLeft, ArrowRight, CalendarDays, MapPin, ChevronRight, House, SquarePlus,
   Download, LogOut, Menu, Plus, Search, X, LayoutDashboard, Building2, Users, Mail, UserRound, Network, UserRoundCheck, Award
 } from "lucide-react";
 import {
@@ -758,7 +758,7 @@ function PortalApplication(){
   return <div className="ep-shell">
     <a className="ep-skip" href="#main-content">Skip to main content</a>
     <header className="ep-topbar">
-      <div className="ep-top-left"><button className="ep-menu" aria-label="Toggle navigation" onClick={()=>setMenu(!menu)}><Menu size={20}/></button><span className="ep-brand"><span className="cc-brand-mark" aria-hidden="true">E</span>Employee Volunteer System</span><span className="ep-divider-line"/><span className="ep-context">{current.role==="platform_admin"?"Platform management":company?.name||"Company events"}</span></div>
+      <div className="ep-top-left"><button className="ep-menu" aria-label="Toggle navigation" onClick={()=>setMenu(!menu)}><Menu size={20}/></button><span className="ep-brand"><span className="cc-brand-mark" aria-hidden="true">E</span><span className="ig-desktop-brand">Employee Volunteer System</span><span className="ig-mobile-brand">EVS</span></span><span className="ep-divider-line"/><span className="ep-context">{current.role==="platform_admin"?"Platform management":company?.name||"Company events"}</span></div>
       <nav className="ep-top-navigation" aria-label="Main navigation">
         <div className="ep-nav-title">{isStateAdmin?"State admin":roleName(current.role)}</div>
         {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>goto(v)}>{v==="home"?<LayoutDashboard size={18}/>:v==="events"?<CalendarDays size={18}/>:v==="achievements"?<Award size={18}/>:v==="companies"?<Building2 size={18}/>:v==="invitations"?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||isStateAdmin?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
@@ -778,6 +778,8 @@ function PortalApplication(){
         </div>
       </div>
     </header>
+    <nav className="ig-bottom" aria-label="Mobile navigation">{([{v:"home",label:"Home",I:House},{v:"events",label:"Events",I:CalendarDays},{v:current.role==="platform_admin"?"users":isCountryAdmin||isStateAdmin?"people":"achievements",label:current.role==="platform_admin"||isCountryAdmin||isStateAdmin?"Accounts":"Impact",I:current.role==="platform_admin"||isCountryAdmin||isStateAdmin?SquarePlus:Award},{v:"profile",label:"Profile",I:UserRound}] as {v:View;label:string;I:typeof House}[]).map(({v,label,I})=><button key={v} aria-label={label} aria-current={view===v?"page":undefined} onClick={()=>goto(v)}><I size={25}/><span>{label}</span></button>)}<button aria-label="More navigation" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu size={25}/><span>More</span></button></nav>
+    {menu&&<nav className="ig-more" aria-label="More pages">{nav.map(v=><button key={v} onClick={()=>{goto(v);setMenu(false);}}>{pageName(v)}</button>)}</nav>}
     <div className="ep-layout">
      <main className="ep-main" id="main-content" tabIndex={-1}>
                 {!remote&&<div className="ep-demobar"><strong>Preview mode.</strong> Fictional sample data stays in this browser. It is not shared between devices.</div>}
@@ -791,7 +793,7 @@ function PortalApplication(){
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
         {((view==="home"||view==="achievements")&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onAchievements={()=>goto("achievements")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"home"}/></SkeletonContext.Provider> }
         {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}
-        {view==="home"&&(current.role==="platform_admin"||isCountryAdmin||isStateAdmin)&&<RoleDashboard key={current.id} user={current} data={data} remote={remote} role={current.role==="platform_admin"?"root":isStateAdmin?"state_admin":"country_admin"} now={now} onEvent={openEvent} onNavigate={goto}/>}
+        {view==="home"&&(current.role==="platform_admin"||isCountryAdmin||isStateAdmin)&&<RoleDashboard key={current.id} user={current} data={data} remote={remote} role={current.role==="platform_admin"?"root":isStateAdmin?"state_admin":"country_admin"} now={now} onEvent={openEvent} onNavigate={goto} onCreateAccount={current.role==="platform_admin"?()=>{goto("users");setProvisionOpen(true);}:undefined}/>}
         {view==="home"&&current.role==="company_admin"&&!isCountryAdmin&&company&&<CompanyOverview data={data} current={current} company={company} now={now} onEvent={e=>openEvent(e.id)}/>}
         {view==="events"&&(current.role==="company_admin"||current.role==="platform_admin"||isStateAdmin)&&<>
           <WorkspaceHeading eyebrow={(company?.name||"COMPANY").toUpperCase()+" · EVENT MANAGEMENT"} title={current.role==="platform_admin"?"All partner events":isStateAdmin?"State events":"Manage events"} description={current.role==="platform_admin"?"Track events across partner organizations.":isStateAdmin?"Create and manage events for your assigned state. Other states are view-only.":"Plan, publish and manage events for your organization."}
