@@ -464,8 +464,8 @@ function PortalApplication(){
   const dailyNav=roleNavigation.daily;
   const settingsNav=roleNavigation.settings;
   const nav=[...dailyNav,...settingsNav];
-  const mobilePrimary:View[]=effectiveLevel==="employee"?["home","events","impact","certificates"]:["home","events",effectiveLevel==="root"?"users":"people","profile"];
-  const mobileMore=nav.filter(v=>!mobilePrimary.includes(v));
+  const mobilePrimary:View[]=effectiveLevel==="employee"?["home","events","impact","certificates"]:effectiveLevel==="root"?["home","events","users","profile"]:["home","events","attendance","people"];
+  const mobileMore=[...new Set<View>([...nav,"profile"])].filter(v=>!mobilePrimary.includes(v));
   const routeAccess=effectiveLevel==="employee"?[...nav,"impact" as const,"certificates" as const]:nav;
   const restoredRouteKey=useRef("");
   const navKey=nav.join(",");
@@ -484,13 +484,13 @@ function PortalApplication(){
     if(restoredRouteKey.current!==key){restoredRouteKey.current=key;restore();}
     window.addEventListener("popstate",restore);return ()=>window.removeEventListener("popstate",restore);
   },[ready,current,data,navKey,effectiveLevel]);
-  const goto=(v:View)=>{
+  const goto=(v:View, attendanceId?:string)=>{
     if(v==="profile")setProfileMode("view");
     if(v!=="event"&&v!=="eventForm"&&v!=="companyForm"){
       if(!routeAccess.includes(v)&&v!=="profile")v="home";
-      const path=portalPath(v);
+      const path=portalPath(v)+(v==="attendance"&&attendanceId?"?event="+encodeURIComponent(attendanceId):"");
       if(window.location.pathname+window.location.search!==path)window.history.pushState(null,"",path);
-      setSelectedEvent(null);
+      setSelectedEvent(v==="attendance"&&attendanceId?attendanceId:null);
     }
     setView(v);setNotice("");setAccountMenuOpen(false);setShowAttendees(false);setMenu(false);setDirectorySearch("");
     window.scrollTo({top:0,behavior:"instant"});document.querySelector(".ep-main")?.scrollTo({top:0,behavior:"instant"});
@@ -781,7 +781,7 @@ function PortalApplication(){
         </div>
       </div>
     </header>
-    <nav className="ig-bottom" aria-label="Mobile navigation">{mobilePrimary.map(v=>{const I=v==="home"?House:v==="events"?CalendarDays:v==="impact"?Award:v==="certificates"?FileText:v==="profile"?UserRound:SquarePlus;const label=v==="home"?"Home":v==="users"?"Accounts":v==="people"?"People":pageName(v);return <button key={v} data-view={v} aria-label={label} aria-current={view===v||v==="events"&&view==="event"?"page":undefined} onClick={()=>goto(v)}><I size={22}/><span>{label}</span></button>;})}{mobileMore.length>0&&<button aria-label="More navigation" aria-expanded={menu} aria-current={mobileMore.some(v=>v===view)?"page":undefined} onClick={()=>setMenu(!menu)}><Menu size={22}/><span>More</span></button>}</nav>
+    <nav className="ig-bottom" aria-label="Mobile navigation">{mobilePrimary.map(v=>{const I=v==="home"?House:v==="events"?CalendarDays:v==="impact"?Award:v==="certificates"?FileText:v==="profile"?UserRound:v==="attendance"?UserRoundCheck:SquarePlus;const label=v==="home"?"Home":v==="users"?"Accounts":v==="people"?"People":pageName(v);return <button key={v} data-view={v} aria-label={label} aria-current={view===v||v==="events"&&view==="event"?"page":undefined} onClick={()=>goto(v)}><I size={22}/><span>{label}</span></button>;})}{mobileMore.length>0&&<button aria-label="More navigation" aria-expanded={menu} aria-current={mobileMore.some(v=>v===view)?"page":undefined} onClick={()=>setMenu(!menu)}><Menu size={22}/><span>More</span></button>}</nav>
     {menu&&<nav className="ig-more" aria-label="More pages"><h2>More</h2>{mobileMore.map(v=><button key={v} data-view={v} onClick={()=>goto(v)}>{v==="profile"?<UserRound size={20}/>:v==="achievements"?<Award size={20}/>:<Menu size={20}/>}<span>{pageName(v)}</span><ChevronRight size={16}/></button>)}<button onClick={()=>{setMenu(false);logout();}}><LogOut size={20}/><span>Sign out</span><ChevronRight size={16}/></button></nav>}
     <div className="ep-layout">
      <main className="ep-main" id="main-content" tabIndex={-1}>
@@ -794,7 +794,7 @@ function PortalApplication(){
         </div>}
         {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} now={now} onSave={saveEvent} onBack={()=>{setEditingEvent(null);if(data.events.some(e=>e.id===editingEvent.id))openEvent(editingEvent.id);else goto("events");}}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
-        {((view==="home"||view==="achievements"||view==="impact"||view==="certificates")&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onAchievements={()=>goto("achievements")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"||view==="impact"||view==="certificates"?view:"home"}/></SkeletonContext.Provider> }
+        {((view==="home"||view==="achievements"||view==="impact"||view==="certificates")&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"employee"}><V3Workspace key={current.id+":"+view+":"+(view==="attendance"?selectedEvent||"":"")} initialEventId={view==="attendance"?selectedEvent||undefined:undefined} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onAchievements={()=>goto("achievements")} onSave={save} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"||view==="impact"||view==="certificates"?view:"home"}/></SkeletonContext.Provider> }
         {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}
         {view==="home"&&(current.role==="platform_admin"||isCountryAdmin||isStateAdmin)&&<RoleDashboard key={current.id} user={current} data={data} remote={remote} role={current.role==="platform_admin"?"root":isStateAdmin?"state_admin":"country_admin"} now={now} onEvent={openEvent} onNavigate={goto}/>}
         {view==="home"&&current.role==="company_admin"&&!isCountryAdmin&&company&&<CompanyOverview data={data} current={current} company={company} now={now} onEvent={e=>openEvent(e.id)}/>}
@@ -808,9 +808,10 @@ function PortalApplication(){
           <button className="ep-back" onClick={()=>goto("events")}><ArrowLeft size={16}/> Back to events</button>
           <div className="ep-page-head"><div><div className="ep-event-label">{selected.category} · {selected.format.replace("_"," ")}</div><h1>{selected.title}</h1><p>{selected.summary}</p></div><div className="evs-detail-edit"><Chip tone={selected.status==="published"?"green":selected.status==="cancelled"?"red":"neutral"}>{selected.status}</Chip>{canManageEvent(selected)&&selected.status!=="cancelled"&&<button type="button" className="ep-button primary" onClick={()=>{setEditingEvent(selected);goto("eventForm");}}>Edit event</button>}</div></div>
           <EventQuickActions event={selected}/>
+          {selected.status==="published"&&canManageEvent(selected)&&(isCountryAdmin||isStateAdmin)&&<div className="cc-page-actions"><button type="button" className="ep-button primary" onClick={()=>goto("attendance",selected.id)}><UserRoundCheck size={17}/> {Date.parse(selected.startsAt)>now?"View attendance roster":"Mark attendance"}</button></div>}
           {selected.status==="published"&&canManageEvent(selected)&&<EventQrPanel key={selected.id} event={selected} now={now} remote={remote}/>}
           {remote&&selected.status==="published"&&Date.parse(selected.endsAt)<=now&&(effectiveLevel==="employee"||canManageEvent(selected))&&<EventFeedback key={"feedback-"+selected.id} eventId={selected.id} employee={effectiveLevel==="employee"}/> }
-          {remote&&canManageEvent(selected)&&(effectiveLevel==="country_admin"||effectiveLevel==="state_admin")&&selected.status!=="cancelled"&&<CertificateTemplateEditor key={selected.id} eventId={selected.id}/>}
+          {canManageEvent(selected)&&(effectiveLevel==="country_admin"||effectiveLevel==="state_admin")&&selected.status!=="cancelled"&&<CertificateTemplateEditor key={selected.id} eventId={selected.id} remote={remote} previewEligible={Date.parse(selected.endsAt)<=now?data.registrations.filter(r=>r.eventId===selected.id&&r.status==="going"&&data.v3?.attendanceMarks?.some(a=>a.eventId===selected.id&&a.userId===r.userId&&a.status==="present")&&data.v3?.contributions.some(a=>a.event_id===selected.id&&a.user_id===r.userId)).length:0}/>}
           {selected.status==="cancelled"&&<div className="ep-error" role="status">Event cancelled. {selected.cancellationReason||"Contact the organiser for details."}</div>}
           <div className="ep-detail-layout ep-event-sketch-layout">
             <div className="ep-event-sketch-main">

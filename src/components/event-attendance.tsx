@@ -6,12 +6,12 @@ import {ArrowLeft,Check,Plus,Search,Trash2} from "lucide-react";
 import type {Person,PortalData} from "@/lib/portal-model";
 import {attendanceEvents,attendanceRoster,employeeId,saveEventAttendance,type AttendanceRow,type WalkInInput} from "@/lib/event-attendance";
 import AttendanceEventCard from "@/components/attendance-event-card";
-type Props={user:Person;data:PortalData;now:number;onSave:(data:PortalData)=>boolean};
+type Props={initialEventId?:string;user:Person;data:PortalData;now:number;onSave:(data:PortalData)=>boolean};
 export default function EventAttendance(props:Props){
  const {user,data,now}=props;
- const [eventId,setEventId]=useState(""),[query,setQuery]=useState("");
+ const [eventId,setEventId]=useState(props.initialEventId||""),[query,setQuery]=useState("");
  const events=attendanceEvents(user,data);
- if(eventId&&events.some(e=>e.id===eventId))return <AttendanceSheet key={eventId} {...props} eventId={eventId} onBack={()=>setEventId("")}/>;
+ if(eventId&&events.some(e=>e.id===eventId))return <AttendanceSheet key={eventId} {...props} eventId={eventId} onBack={()=>{setEventId("");window.history.replaceState(null,"","/attendance");}}/>;
  const visible=events.filter(e=>[e.title,e.location].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
  return <section className="ep-panel v3-workspace cc-attendance att-visual-page">
   <div className="att-visual-heading"><div><div className="ed-eyebrow">DAILY OPERATIONS</div><h2>Event attendance</h2><p className="ep-hint">Choose an event to view or record attendance.</p></div><label className="cc-att-search"><Search size={17}/><input aria-label="Search events" type="search" placeholder="Search events" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>

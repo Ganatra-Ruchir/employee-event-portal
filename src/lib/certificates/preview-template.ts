@@ -1,0 +1,51 @@
+import {PDFDocument} from "pdf-lib";
+import {renderCertificate,type Background} from "./render";
+import {validateNameField,type NameField} from "./certificate-config";
+
+type Template={id:string;background:Background;field:NameField};
+const open=()=>new Promise<IDBDatabase>((resolve,reject)=>{
+ const r=indexedDB.open("evs-preview-certificates-v1",1);
+ r.onupgradeneeded=()=>r.result.createObjectStore("templates",{keyPath:"id"});
+ r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error("Certificate storage unavailable"));
+});
+export async function getPreviewTemplate(id:string):Promise<Template|undefined>{
+ const db=await open();
+ try{return await new Promise((resolve,reject)=>{const r=db.transaction("templates").objectStore("templates").get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}finally{db.close();}
+}
+export async function activatePreviewTemplate(id:string,background:Background,field:NameField){
+ const db=await open();
+ try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction("templates","readwrite");tx.objectStore("templates").add({id,background,field:validateNameField(field)});tx.oncomplete=()=>resolve();tx.onerror=()=>reject(Error("Unable to save template. It may already be active or browser storage is full."));tx.onabort=()=>reject(Error("Certificate template was not saved."));});}finally{db.close();}
+}
+export async function preparePreviewBackground(file:File):Promise<Background>{
+ if(file.size<16||file.size>2800000)throw Error("Upload a PNG, JPG or single-page PDF up to 2.8 MB.");
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ if(new TextDecoder().decode(bytes.slice(0,5))==="%PDF-"){
+  const source=await PDFDocument.load(bytes,{updateMetadata:false});
+  if(source.getPageCount()!==1||source.getPage(0).getRotation().angle!==0)throw Error("Use one flat, non-rotated PDF page.");
+  const p=source.getPage(0),box=p.getCropBox(),{width,height}=box;
+  if(width<100||height<100||width>3000||height>3000)throw Error("PDF page size is outside the supported range.");
+  const clean=await PDFDocument.create(),embedded=await clean.embedPage(p,{left:box.x,bottom:box.y,right:box.x+width,top:box.y+height});
+  clean.addPage([width,height]).drawPage(embedded,{x:0,y:0,width,height});
+  const safe=await clean.save();if(safe.length>3000000)throw Error("Processed PDF exceeds 3 MB.");
+  return {bytes:safe,mime:"application/pdf"};
+ }
+ const png=bytes.slice(0,8).every((b,i)=>b===[137,80,78,71,13,10,26,10][i]),jpg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+ if(!png&&!jpg)throw Error("Only PNG, JPG and PDF templates are supported.");
+ const image=await createImageBitmap(file);
+ try{
+  if(image.width<300||image.height<200||image.width*image.height>16000000)throw Error("Use a certificate image at least 300 × 200 pixels and no more than 16 megapixels.");
+  const scale=Math.min(1,3508/Math.max(image.width,image.height)),canvas=document.createElement("canvas");
+  canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+  const ctx=canvas.getContext("2d");if(!ctx)throw Error("Image processing unavailable.");
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const output=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Unable to process image")),"image/jpeg",.95));
+  if(output.size>3000000)throw Error("Processed image exceeds 3 MB.");
+  return {bytes:new Uint8Array(await output.arrayBuffer()),mime:"image/jpeg"};
+ }finally{image.close();}
+}
+export async function downloadPreviewCertificate(id:string,employeeName:string){
+ const template=await getPreviewTemplate(id);if(!template)throw Error("The event organizer has not activated a certificate template.");
+ const bytes=await renderCertificate(template.background,template.field,employeeName);
+ const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:"application/pdf"}));
+ const a=document.createElement("a");a.href=url;a.download="volunteer-certificate-"+id.replace(/[^a-zA-Z0-9_-]/g,"")+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}

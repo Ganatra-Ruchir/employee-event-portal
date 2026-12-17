@@ -218,6 +218,37 @@ try{
    await context.close();
   }
  }
+ // Verify the actual attendance and certificate generation journey, in one demo browser.
+ {
+  const context=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true,reducedMotion:"reduce"});
+  const page=await context.newPage();
+  async function signIn(email){await page.goto(base+"/?auth=login");await page.locator('input[autocomplete="username"]').fill(email);await page.locator('input[autocomplete="current-password"]').fill("Demo@2026!");await page.locator(".ep-auth-submit").click();await page.locator(".ep-shell .ep-main").waitFor();}
+  await signIn("country@elixir.example");
+  assert.ok(await page.locator('.ig-bottom button[data-view="attendance"]').isVisible(),"Attendance missing from mobile primary navigation");
+  const fixture=await page.evaluate(()=>{const data=JSON.parse(localStorage.getItem("elixir-events-data-v3"));const employee=data.users.find(u=>u.email==="employee@elixir.example");const event=data.events.find(e=>e.companyId===employee.companyId&&e.status==="published"&&Date.parse(e.endsAt)<=Date.now()&&data.registrations.some(r=>r.eventId===e.id&&r.userId===employee.id&&r.status==="going"));return event?{id:event.id,name:employee.fullName,title:event.title}:null;});
+  assert.ok(fixture,"Missing completed event attendance fixture");
+  const detail=base+"/events?event="+encodeURIComponent(fixture.id);
+  await page.goto(detail);await page.getByRole("button",{name:"Mark attendance",exact:true}).click();
+  await page.waitForURL("**/attendance?event=*");
+  await page.getByRole("checkbox",{name:"Present: "+fixture.name,exact:true}).check();
+  await page.getByRole("button",{name:/^(Submit|Update) attendance$/}).click();
+  await page.getByText(/Attendance saved\./).waitFor();
+  await page.goto(detail);await page.getByRole("button",{name:"Upload certificate template"}).click();
+  const input=page.locator('.evs-template-editor input[type="file"]');await input.waitFor();
+  const png=await page.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=800;canvas.height=500;const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,800,500);ctx.fillStyle="#24563e";ctx.font="30px sans-serif";ctx.fillText("Certificate of Participation",180,90);return canvas.toDataURL("image/png").split(",")[1];});
+  await input.setInputFiles({name:"sample-certificate.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+  await page.getByRole("button",{name:"Generate PDF preview"}).click();await page.getByRole("link",{name:"Open sample PDF"}).waitFor();
+  await page.getByRole("button",{name:"Activate automatic certificates"}).click();await page.getByRole("dialog").getByRole("button",{name:"Activate",exact:true}).click();
+  await page.getByText("Automatic certificates enabled",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"More navigation",exact:true}).click();await page.getByRole("button",{name:"Sign out",exact:true}).click();
+  await signIn("employee@elixir.example");await page.goto(base+"/certificates");
+  await page.getByRole("searchbox",{name:"Search certificates"}).fill(fixture.title);
+  const row=page.locator(".evb-certificate-row").filter({hasText:fixture.title});await row.getByRole("button",{name:"Download PDF"}).waitFor();
+  const download=page.waitForEvent("download");await row.getByRole("button",{name:"Download PDF"}).click();
+  assert.ok((await download).suggestedFilename().endsWith(".pdf"),"Personalized certificate download missing");
+  console.log("PASS attendance shortcut, mark and save, template upload, PDF preview, activation and employee certificate download");
+  await context.close();
+ }
  for(const route of ["/","/signup","/login","/apply","/admin/activate"]){
   const page=await browser.newPage({viewport:{width:390,height:844}});
   await page.goto(base+route);
