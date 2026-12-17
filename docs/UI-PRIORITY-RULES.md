@@ -22,3 +22,10 @@ Use full-width top navigation, no sidebar, compact white cards, charcoal typogra
 
 ## Event workspace
 Use a responsive catalogue and planning column with equal-height event cards, status tabs, grid/list/calendar views, search and capacity alerts. Keep creation in the existing event form. Duplicate only authorized events into a new unsaved draft, never copy registrations, attendance, old media references or dates. Reminders are explicitly copied, not sent. CSV reports use the filtered accessible events.
+
+## Task and time priority (all role workspaces)
+- Show what the role can act on right now, before long history or configuration. On event lists show running published events first, then upcoming published events earliest-first, completed history newest-first, drafts and cancelled records last. Explicit status filters still reach all records.
+- Attendance operational order: in progress, upcoming within seven days (earliest first), completed with unsubmitted attendance (most recent first), later upcoming events (earliest first), then submitted history. Label live, upcoming, pending and submitted distinctly. Never represent unmarked attendance as absent before submission.
+- A manager's published-event attendance page is the single owner of roster, contribution and certificate-template management. Event detail links to attendance; draft event templates may be prepared before publication from draft detail. Country and state administrators can configure certificates only within assigned event scope. Employees see their own eligible certificates, not a template editor.
+- Employee home defaults to registered live/upcoming commitments when present, with discovery available otherwise; preserve dashboard KPI/chart ordering.
+- Verify the ordering with mixed dates and scopes and verify the state-manager certificate upload-to-employee-download journey in browser tests.

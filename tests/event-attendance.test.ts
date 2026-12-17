@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createDemoData} from "../src/lib/demo-data";
+import {prioritizeAttendance,prioritizeEvents} from "../src/lib/event-priority";
 import {initialData} from "../src/lib/portal-model";
 import {seedPreview,previewWorkspace} from "../src/lib/v3-preview";
-import {attendanceRoster,saveEventAttendance,employeeId,type AttendanceRow} from "../src/lib/event-attendance";
+import {attendanceEvents,attendanceRoster,saveEventAttendance,employeeId,type AttendanceRow} from "../src/lib/event-attendance";
 const setup=()=>{
  const data=seedPreview(structuredClone(initialData));
  const admin=data.users.find(u=>u.id==="manager")!,employee=data.users.find(u=>u.id==="employee")!;
@@ -57,4 +59,21 @@ test("an existing unregistered employee can be added as a walk-in exactly once",
  assert.equal(walkin[0].userId,second.id);
  assert.equal(walkin[0].employeeId,extra.employeeId);
  assert.throws(()=>saveEventAttendance(admin,saved,event.id,rows,[extra,extra]),/Duplicate/);
+});
+
+test("operational priority shows live and near-term events before historical or distant items",()=>{
+ const {event}=setup(),now=Date.parse("2026-12-17T10:00:00Z");
+ const make=(id:string,start:number,end:number,status:"published"|"draft"|"cancelled"="published")=>({...event,id,status,startsAt:new Date(now+start*3600000).toISOString(),endsAt:new Date(now+end*3600000).toISOString()});
+ const live=make("live",-1,1),soon=make("soon",5,6),later=make("later",240,241),pending=make("pending",-5,-4),done=make("done",-50,-49),draft=make("draft",1,2,"draft"),cancelled=make("cancelled",2,3,"cancelled");
+ const all=[done,later,cancelled,pending,soon,draft,live];
+ assert.deepEqual(prioritizeEvents(all,now).map(e=>e.id),["live","soon","later","pending","done","draft","cancelled"]);
+ assert.deepEqual(prioritizeAttendance(all.filter(e=>e.status==="published"),now,e=>e.id==="done").map(e=>e.id),["live","soon","pending","later","done"]);
+});
+test("state attendance list and direct roster access are limited to assigned state",()=>{
+ const now=Date.parse("2026-12-17T10:00:00Z"),data=createDemoData(now);
+ const state=data.users.find(u=>u.email==="state@elixir.example")!;
+ const roster=attendanceEvents(state,data,now);
+ assert.ok(roster.length>0);assert.ok(roster.every(e=>e.stateId==="elixir-state-0"&&e.countryCode==="IN"));
+ assert.throws(()=>attendanceRoster(state,data,"elixir-event-2"),/not available/);
+ assert.throws(()=>attendanceRoster(state,data,"micron-event-1"),/not available/);
 });

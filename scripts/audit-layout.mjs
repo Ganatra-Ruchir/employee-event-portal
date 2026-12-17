@@ -77,7 +77,7 @@ try{
     }
     if(route==="events"){await page.locator(".emw").waitFor();assert.equal(await page.locator(".emw-kpis .cc-kpi").count(),4,label+": event KPIs missing");if(viewport.width<768&&email.startsWith("employee")){assert.equal(await page.locator(".evs-event-stat-strip").isVisible(),true);assert.equal(await page.locator(".emw-kpis").isVisible(),false);assert.ok(await page.locator(".evs-event-stat-strip").evaluate(el=>el.getBoundingClientRect().height<=44));assert.ok(await page.locator(".emw-toolbar").evaluate(el=>{const a=document.querySelector(".evs-event-stat-strip").getBoundingClientRect();return el.getBoundingClientRect().top-a.bottom<30;}),"Large blank gap after event KPIs");assert.ok(await page.locator(".emw-toolbar").evaluate(el=>el.getBoundingClientRect().bottom<innerHeight*.65),"Event filters below fold");}await page.getByRole("button",{name:"list view",exact:true}).click();assert.equal(await page.getByRole("button",{name:"list view",exact:true}).getAttribute("aria-pressed"),"true");await page.getByRole("button",{name:"calendar view",exact:true}).click();assert.equal(await page.locator(".emw-main .evd-calendar").count(),1);await page.getByRole("button",{name:"grid view",exact:true}).click();}
     if(route==="events"){const cards=await page.locator(".ed-tile-grid").evaluateAll(grids=>grids.map(g=>Array.from(g.querySelectorAll(".ed-tile")).map(c=>{const r=c.getBoundingClientRect(),b=c.querySelector(".cc-view-details")?.getBoundingClientRect();return {height:r.height,top:r.top,bottom:r.bottom,button:b?.bottom};}).filter(c=>c.height>0)));for(const group of cards){if(group.length>1)assert.ok(Math.max(...group.map(c=>c.height))-Math.min(...group.map(c=>c.height))<=2,label+": inconsistent event card heights");for(const c of group)for(const d of group)if(Math.abs(c.top-d.top)<=2&&c.button!==undefined&&d.button!==undefined)assert.ok(Math.abs(c.button-d.button)<=2,label+": event details buttons misaligned");}}
-    if(route==="attendance"){await page.locator(".att-visual-grid").waitFor();assert.equal(await page.locator(".cc-att-event").count(),0,label+": old attendance rows");const cards=page.locator(".att-visual-card");if(await cards.count())assert.ok(await cards.first().locator(".ed-cover").count(),label+": attendance image missing");}
+    if(route==="attendance"){await page.locator(".att-visual-grid").waitFor();assert.equal(await page.locator(".cc-att-event").count(),0,label+": old attendance rows");const cards=page.locator(".att-visual-card");if(await cards.count()){assert.ok(await cards.first().locator(".ed-cover").count(),label+": attendance image missing");const order=await cards.evaluateAll(els=>els.map(el=>({phase:el.dataset.phase,start:Date.parse(el.dataset.start),end:Date.parse(el.dataset.end),submitted:el.dataset.submitted==="true"})));const now=Date.now(),rank=e=>e.phase==="live"?0:e.phase==="upcoming"?(e.start-now<=7*86400000?1:3):e.submitted?4:2;for(let i=1;i<order.length;i++){const a=order[i-1],b=order[i];assert.ok(rank(a)<=rank(b),label+": attendance task order");if(rank(a)===rank(b)&&a.phase==="upcoming")assert.ok(a.start<=b.start,label+": upcoming attendance is not earliest-first");}}}
     assert.ok(Math.abs(dimensions.left-(dimensions.vw-dimensions.right))<=2,label+": content not centered "+JSON.stringify(dimensions));
     assert.ok(dimensions.right-dimensions.left>=dimensions.vw-2,label+": unused workspace width "+JSON.stringify(dimensions));
     assert.equal(dimensions.maxWidth,"none",label+": unexpected workspace cap");
@@ -223,7 +223,7 @@ try{
   const context=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true,reducedMotion:"reduce"});
   const page=await context.newPage();
   async function signIn(email){await page.goto(base+"/?auth=login");await page.locator('input[autocomplete="username"]').fill(email);await page.locator('input[autocomplete="current-password"]').fill("Demo@2026!");await page.locator(".ep-auth-submit").click();await page.locator(".ep-shell .ep-main").waitFor();}
-  await signIn("country@elixir.example");
+  await signIn("state@elixir.example");
   assert.ok(await page.locator('.ig-bottom button[data-view="attendance"]').isVisible(),"Attendance missing from mobile primary navigation");
   const fixture=await page.evaluate(()=>{const data=JSON.parse(localStorage.getItem("elixir-events-data-v3"));const employee=data.users.find(u=>u.email==="employee@elixir.example");const event=data.events.find(e=>e.companyId===employee.companyId&&e.status==="published"&&Date.parse(e.endsAt)<=Date.now()&&data.registrations.some(r=>r.eventId===e.id&&r.userId===employee.id&&r.status==="going"));return event?{id:event.id,name:employee.fullName,employeeNumber:employee.employeeNumber,title:event.title}:null;});
   assert.ok(fixture,"Missing completed event attendance fixture");
@@ -233,7 +233,7 @@ try{
   await page.getByRole("row").filter({has:page.getByRole("cell",{name:fixture.employeeNumber,exact:true})}).getByRole("checkbox",{name:"Present: "+fixture.name,exact:true}).check();
   await page.getByRole("button",{name:/^(Submit|Update) attendance$/}).click();
   await page.getByText(/Attendance saved\./).waitFor();
-  await page.goto(detail);await page.getByRole("button",{name:"Upload certificate template"}).click();
+  await page.getByRole("button",{name:"Upload certificate template"}).click();
   const input=page.locator('.evs-template-editor input[type="file"]');await input.waitFor();assert.ok(await page.getByRole("button",{name:"Use demo certificate design"}).isVisible(),"Built-in demo blank design missing");
   const png=await page.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=800;canvas.height=500;const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,800,500);ctx.fillStyle="#24563e";ctx.font="30px sans-serif";ctx.fillText("Certificate of Participation",180,90);return canvas.toDataURL("image/png").split(",")[1];});
   await input.setInputFiles({name:"sample-certificate.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
@@ -249,7 +249,7 @@ try{
   await page.getByRole("searchbox",{name:"Search certificates"}).fill("Community Health Awareness");
   const preset=page.locator(".evb-certificate-row").filter({hasText:"Community Health Awareness"});await preset.getByRole("button",{name:"Download PDF"}).waitFor();
   const presetDownload=page.waitForEvent("download");await preset.getByRole("button",{name:"Download PDF"}).click();assert.ok((await presetDownload).suggestedFilename().endsWith(".pdf"),"Seeded certificate did not download");
-  console.log("PASS attendance shortcut, mark and save, template upload, PDF preview, activation and employee certificate download");
+  console.log("PASS state admin attendance shortcut, mark and save, template upload, PDF preview, activation and employee certificate download");
   await context.close();
  }
  for(const route of ["/","/signup","/login","/apply","/admin/activate"]){

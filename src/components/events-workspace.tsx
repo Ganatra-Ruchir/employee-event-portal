@@ -4,6 +4,7 @@ import {CalendarDays,Clock3,CheckCircle2,Users,Search,LayoutGrid,List,AlertCircl
 import type {PortalData,PortalEvent} from "@/lib/portal-model";
 import {activeRegistrations,registrationState,waitlistedRegistrations} from "@/lib/portal-model";
 import {EventCover,EventTile} from "@/components/event-discovery";
+import {prioritizeEvents} from "@/lib/event-priority";
 import {MiniCalendar} from "@/components/mini-calendar";
 type Tab="All"|"Upcoming"|"In progress"|"Completed"|"Drafts"|"Cancelled";
 type Display="grid"|"list"|"calendar";
@@ -18,11 +19,11 @@ export default function EventsWorkspace({events,data,now,root,canManage,onOpen,o
  const [visibleLimit,setVisibleLimit]=useState(12);
  const [seriesOpen,setSeriesOpen]=useState(false),[seriesCount,setSeriesCount]=useState(3),[interval,setIntervalDays]=useState(7),[firstStart,setFirstStart]=useState(""),[seriesBusy,setSeriesBusy]=useState(false);
  const [tab,setTab]=useState<Tab>("All"),[display,setDisplay]=useState<Display>("grid"),[query,setQuery]=useState(""),[category,setCategory]=useState("All"),[availability,setAvailability]=useState(false),[showFilters,setShowFilters]=useState(false),[selected,setSelected]=useState(""),[message,setMessage]=useState("");
- const tabs:Tab[]=["All","Upcoming","In progress","Completed","Drafts","Cancelled"];
+ const tabs:Tab[]=["All","In progress","Upcoming","Completed","Drafts","Cancelled"];
  const totals=Object.fromEntries(tabs.map(t=>[t,t==="All"?events.length:events.filter(e=>status(e,now)===t).length]));
- const ordered=[...events].sort((a,b)=>{const aFuture=Date.parse(a.startsAt)>now,bFuture=Date.parse(b.startsAt)>now;return aFuture!==bFuture?(aFuture?-1:1):aFuture?Date.parse(a.startsAt)-Date.parse(b.startsAt):Date.parse(b.startsAt)-Date.parse(a.startsAt);});
+ const ordered=prioritizeEvents(events,now);
  const visible=ordered.filter(e=>(tab==="All"||status(e,now)===tab)&&(!query.trim()||[e.title,e.category,e.location,e.summary].join(" ").toLowerCase().includes(query.trim().toLowerCase()))&&(category==="All"||e.category===category)&&(!availability||registrationState(e,data,now)==="open"));
- const managed=events.filter(canManage),upcoming=ordered.filter(e=>status(e,now)==="Upcoming"),full=upcoming.filter(e=>count(e,data)>=e.capacity),drafts=managed.filter(e=>e.status==="draft");
+ const managed=events.filter(canManage),upcoming=ordered.filter(e=>status(e,now)==="Upcoming"),full=upcoming.filter(e=>count(e,data)>=e.capacity),drafts=ordered.filter(e=>canManage(e)&&e.status==="draft");
  const completed=events.filter(e=>status(e,now)==="Completed");
  const registrations=events.reduce((s,e)=>s+count(e,data),0);
  const chosen=managed.find(e=>e.id===selected);
