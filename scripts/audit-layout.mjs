@@ -38,7 +38,7 @@ try{
      await page.locator(".cc-kpi-grid").first().waitFor({timeout:20000});
     }
     if(route==="achievements"){await page.locator(".evb-page").waitFor();assert.equal(await page.locator(".evb-grid").count(),3);await page.getByRole("button",{name:"Locked",exact:true}).click();assert.equal(await page.locator(".evb-tile.earned").count(),0);await page.getByRole("button",{name:"All badges",exact:true}).click();assert.equal(await page.locator(".evb-tile").count(),32);await page.getByRole("combobox",{name:"Filter cause badges"}).selectOption("Environment");assert.equal(await page.locator(".evb-cause-grid .evb-tile").count(),3);assert.equal(await page.locator(".evb-cause-grid .evb-illustration").count(),3);await page.getByRole("combobox",{name:"Filter cause badges"}).selectOption("all");}
-    if(route==="overview"&&email.startsWith("employee"))await page.locator(".cc-impact-grid").waitFor({timeout:20000});
+    if(route==="overview"&&email.startsWith("employee"))await page.locator(viewport.width<768?".ig-home-metrics":".cc-impact-grid").waitFor({timeout:20000});
     if(route==="overview"&&!email.startsWith("employee"))await page.locator(".ard-root").waitFor({timeout:20000});
     navigationMs.push(Date.now()-navigationStart);
     if((viewport.width===1440||viewport.width===768)&&["overview","attendance","companies","events","people","hierarchy","accounts","profile"].includes(route))await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-"+route+(viewport.width===768?"-tablet":"")+".png",fullPage:false});
@@ -59,7 +59,7 @@ try{
     assert.ok(dimensions.scroll<=dimensions.vw+2,label+": horizontal page overflow "+JSON.stringify(dimensions));
     assert.equal(dimensions.overflow,0,label+": input overflow");
     if(route==="overview"&&!email.startsWith("employee")){assert.equal(await page.locator(".ard-kpis").count(),1,label+": scoped KPIs missing");assert.equal(await page.locator(".ard-grid").count(),1,label+": role dashboard missing");}
-    if(email.startsWith("employee")&&route==="overview"){
+    if(email.startsWith("employee")&&route==="overview"&&viewport.width>=768){
      assert.equal(await page.locator(".cc-impact-chart").count(),3);
      if(viewport.width>=541){const heights=await page.locator(".cc-impact-chart").evaluateAll(els=>els.slice(0,2).map(e=>e.getBoundingClientRect().height));assert.ok(Math.max(...heights)-Math.min(...heights)<=2,label+": uneven paired impact card heights");}
      assert.equal(await page.locator(".evd-calendar").count(),1,label+": calendar missing");

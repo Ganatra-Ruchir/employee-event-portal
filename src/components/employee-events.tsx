@@ -10,7 +10,7 @@ type Display="grid"|"list"|"calendar";
 const day=(s:string)=>new Date(s).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"});
 export default function EmployeeEvents({user,data,events,now,onOpen}:{user:Person;data:PortalData;events:PortalEvent[];now:number;onOpen:(event:PortalEvent)=>void}){
  const [visibleLimit,setVisibleLimit]=useState(12);
- const [tab,setTab]=useState<Tab>("Upcoming"),[display,setDisplay]=useState<Display>("grid"),[query,setQuery]=useState(""),[category,setCategory]=useState("All"),[availableOnly,setAvailableOnly]=useState(false),[showFilters,setShowFilters]=useState(false);
+ const [tab,setTab]=useState<Tab>("Upcoming"),[display,setDisplay]=useState<Display>(()=>typeof window!=="undefined"&&window.matchMedia("(max-width:767px)").matches?"list":"grid"),[query,setQuery]=useState(""),[category,setCategory]=useState("All"),[availableOnly,setAvailableOnly]=useState(false),[showFilters,setShowFilters]=useState(false);
  const published=events.filter(e=>e.status==="published"&&eventAccess(user,e,data));
  const own=new Map(data.registrations.filter(r=>r.userId===user.id&&(r.status==="going"||r.status==="waitlisted")).map(r=>[r.eventId,r.status]));
  const upcoming=published.filter(e=>Date.parse(e.startsAt)>now).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt));
