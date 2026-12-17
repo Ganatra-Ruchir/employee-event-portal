@@ -225,12 +225,12 @@ try{
   async function signIn(email){await page.goto(base+"/?auth=login");await page.locator('input[autocomplete="username"]').fill(email);await page.locator('input[autocomplete="current-password"]').fill("Demo@2026!");await page.locator(".ep-auth-submit").click();await page.locator(".ep-shell .ep-main").waitFor();}
   await signIn("country@elixir.example");
   assert.ok(await page.locator('.ig-bottom button[data-view="attendance"]').isVisible(),"Attendance missing from mobile primary navigation");
-  const fixture=await page.evaluate(()=>{const data=JSON.parse(localStorage.getItem("elixir-events-data-v3"));const employee=data.users.find(u=>u.email==="employee@elixir.example");const event=data.events.find(e=>e.companyId===employee.companyId&&e.status==="published"&&Date.parse(e.endsAt)<=Date.now()&&data.registrations.some(r=>r.eventId===e.id&&r.userId===employee.id&&r.status==="going"));return event?{id:event.id,name:employee.fullName,title:event.title}:null;});
+  const fixture=await page.evaluate(()=>{const data=JSON.parse(localStorage.getItem("elixir-events-data-v3"));const employee=data.users.find(u=>u.email==="employee@elixir.example");const event=data.events.find(e=>e.companyId===employee.companyId&&e.status==="published"&&Date.parse(e.endsAt)<=Date.now()&&data.registrations.some(r=>r.eventId===e.id&&r.userId===employee.id&&r.status==="going"));return event?{id:event.id,name:employee.fullName,employeeNumber:employee.employeeNumber,title:event.title}:null;});
   assert.ok(fixture,"Missing completed event attendance fixture");
   const detail=base+"/events?event="+encodeURIComponent(fixture.id);
   await page.goto(detail);await page.getByRole("button",{name:"Mark attendance",exact:true}).click();
   await page.waitForURL("**/attendance?event=*");
-  await page.getByRole("checkbox",{name:"Present: "+fixture.name,exact:true}).check();
+  await page.getByRole("row").filter({has:page.getByRole("cell",{name:fixture.employeeNumber,exact:true})}).getByRole("checkbox",{name:"Present: "+fixture.name,exact:true}).check();
   await page.getByRole("button",{name:/^(Submit|Update) attendance$/}).click();
   await page.getByText(/Attendance saved\./).waitFor();
   await page.goto(detail);await page.getByRole("button",{name:"Upload certificate template"}).click();
