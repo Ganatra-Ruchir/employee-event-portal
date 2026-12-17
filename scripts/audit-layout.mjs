@@ -234,7 +234,7 @@ try{
   await page.getByRole("button",{name:/^(Submit|Update) attendance$/}).click();
   await page.getByText(/Attendance saved\./).waitFor();
   await page.goto(detail);await page.getByRole("button",{name:"Upload certificate template"}).click();
-  const input=page.locator('.evs-template-editor input[type="file"]');await input.waitFor();
+  const input=page.locator('.evs-template-editor input[type="file"]');await input.waitFor();assert.ok(await page.getByRole("button",{name:"Use demo certificate design"}).isVisible(),"Built-in demo blank design missing");
   const png=await page.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=800;canvas.height=500;const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,800,500);ctx.fillStyle="#24563e";ctx.font="30px sans-serif";ctx.fillText("Certificate of Participation",180,90);return canvas.toDataURL("image/png").split(",")[1];});
   await input.setInputFiles({name:"sample-certificate.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
   await page.getByRole("button",{name:"Generate PDF preview"}).click();await page.getByRole("link",{name:"Open sample PDF"}).waitFor();
@@ -246,6 +246,9 @@ try{
   const row=page.locator(".evb-certificate-row").filter({hasText:fixture.title});await row.getByRole("button",{name:"Download PDF"}).waitFor();
   const download=page.waitForEvent("download");await row.getByRole("button",{name:"Download PDF"}).click();
   assert.ok((await download).suggestedFilename().endsWith(".pdf"),"Personalized certificate download missing");
+  await page.getByRole("searchbox",{name:"Search certificates"}).fill("Community Health Awareness");
+  const preset=page.locator(".evb-certificate-row").filter({hasText:"Community Health Awareness"});await preset.getByRole("button",{name:"Download PDF"}).waitFor();
+  const presetDownload=page.waitForEvent("download");await preset.getByRole("button",{name:"Download PDF"}).click();assert.ok((await presetDownload).suggestedFilename().endsWith(".pdf"),"Seeded certificate did not download");
   console.log("PASS attendance shortcut, mark and save, template upload, PDF preview, activation and employee certificate download");
   await context.close();
  }

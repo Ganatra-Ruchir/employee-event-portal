@@ -1,6 +1,6 @@
-import {PDFDocument} from "pdf-lib";
+import {PDFDocument,StandardFonts,rgb} from "pdf-lib";
 import {renderCertificate,type Background} from "./render";
-import {validateNameField,type NameField} from "./certificate-config";
+import {defaultNameField,validateNameField,type NameField} from "./certificate-config";
 
 type Template={id:string;background:Background;field:NameField};
 const open=()=>new Promise<IDBDatabase>((resolve,reject)=>{
@@ -10,7 +10,7 @@ const open=()=>new Promise<IDBDatabase>((resolve,reject)=>{
 });
 export async function getPreviewTemplate(id:string):Promise<Template|undefined>{
  const db=await open();
- try{return await new Promise((resolve,reject)=>{const r=db.transaction("templates").objectStore("templates").get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}finally{db.close();}
+ try{const saved=await new Promise<Template|undefined>((resolve,reject)=>{const r=db.transaction("templates").objectStore("templates").get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});if(saved)return saved;const match=/^(elixir|micron|microsoft)-event-(4|5|6)$/.exec(id);if(match)return {id,background:await createDemoCertificateBackground(id),field:defaultNameField};return undefined;}finally{db.close();}
 }
 export async function activatePreviewTemplate(id:string,background:Background,field:NameField){
  const db=await open();
@@ -48,4 +48,23 @@ export async function downloadPreviewCertificate(id:string,employeeName:string){
  const bytes=await renderCertificate(template.background,template.field,employeeName);
  const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:"application/pdf"}));
  const a=document.createElement("a");a.href=url;a.download="volunteer-certificate-"+id.replace(/[^a-zA-Z0-9_-]/g,"")+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
+/** Fictional blank design for the browser-only demo. Name is added by the common PDF renderer. */
+export async function createDemoCertificateBackground(id:string):Promise<Background>{
+ const doc=await PDFDocument.create(),page=doc.addPage([842,595]),font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
+ const green=rgb(.10,.30,.18),pink=rgb(.74,.10,.33),muted=rgb(.30,.34,.32);
+ page.drawRectangle({x:0,y:0,width:842,height:595,color:rgb(.98,.99,.97)});
+ page.drawRectangle({x:24,y:24,width:794,height:547,borderColor:green,borderWidth:2});
+ page.drawRectangle({x:24,y:565,width:794,height:6,color:pink});
+ const center=(value:string,y:number,size:number,f=font,color=green)=>page.drawText(value,{x:(842-f.widthOfTextAtSize(value,size))/2,y,size,font:f,color});
+ const org=id.startsWith("elixir-")?"Elixir Foundation":id.startsWith("micron-")?"Micron":id.startsWith("microsoft-")?"Microsoft":"Employee Volunteer System";
+ const event=({"4":"Community Health Awareness","5":"Library and Book Donation Drive","6":"Career Mentoring Workshop"} as Record<string,string>)[id.split("-").at(-1)||""];
+ center(org,500,19,bold);center("CERTIFICATE OF PARTICIPATION",433,30,bold);
+ center("This certificate is presented to",375,15,font,muted);
+ page.drawLine({start:{x:150,y:260},end:{x:692,y:260},thickness:1,color:green});
+ center(event?"For verified participation in "+event:"For verified participation in the volunteer activity",216,14,font,muted);
+ center("Employee Volunteer System | DEMONSTRATION ONLY",74,11,bold,pink);
+ doc.setTitle("Demo volunteer certificate");
+ return {bytes:await doc.save(),mime:"application/pdf"};
 }
