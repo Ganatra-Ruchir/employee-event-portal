@@ -758,7 +758,7 @@ function PortalApplication(){
 
   const companyPeople=data.users.filter(u=>u.companyId===current.companyId&&(!isCountryAdmin||remote||data.v3?.members.some(m=>m.user_id===u.id&&m.country_code===previewActor(current,data).scope?.country_code&&m.level==="employee")));
   const availableCompanies=data.companies;
-  return <div className={"ep-shell"+(effectiveLevel==="employee"?" ig-employee":"")}>
+  return <div className={"ep-shell"+(effectiveLevel==="employee"?" ig-employee":" ig-admin")} data-portal-view={view} data-portal-role={effectiveLevel}>
     <a className="ep-skip" href="#main-content">Skip to main content</a>
     <header className="ep-topbar">
       <div className="ep-top-left"><button className="ep-menu" aria-label="Toggle navigation" onClick={()=>setMenu(!menu)}><Menu size={20}/></button><span className="ep-brand"><span className="cc-brand-mark" aria-hidden="true">E</span><span className="ig-desktop-brand">Employee Volunteer System</span><span className="ig-mobile-brand">EVS</span><span className="mh-brand-description">Employee Volunteer System</span></span><span className="ep-divider-line"/><span className="ep-context">{current.role==="platform_admin"?"Platform management":company?.name||"Company events"}</span></div>

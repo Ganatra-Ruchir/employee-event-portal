@@ -220,3 +220,56 @@ html body .ep-shell.ep-shell.ep-shell .ep-main .evs-mobile-impact{display:flex!i
 .evs-mobile-impact button{background:none;border:0;color:#a71153;font-size:11px;padding:5px;min-height:30px}
 html{scroll-padding-top:52px}
 }
+
+/* Shared compact mobile contract for all authenticated workspaces, including nested editors. */
+@media(max-width:767px){
+html body .ep-shell.ep-shell.ep-shell .ep-main{min-width:0!important;overflow-wrap:anywhere}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-heading,.ep-page-head,.cc-page-heading,.ard-heading,.evs-editor-head,.att-visual-heading){margin:0 0 6px!important;padding:0!important;gap:6px!important;min-height:0!important;height:auto!important;position:static!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-heading,.ep-page-head,.cc-page-heading,.ard-heading,.evs-editor-head,.att-visual-heading) :is(h1,h2){font-size:21px!important;line-height:1.2!important;margin:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-heading,.ep-page-head,.cc-page-heading,.ard-heading,.att-visual-heading) p{font-size:12px!important;line-height:1.35!important;margin:3px 0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-section,.ep-panel,.cc-insight-card,.cc-state-card,.cc-form-step,.cc-location-directory,.md-details,.md-company,.md-person,.md-account,.ard-panel){padding:9px!important;min-width:0!important;min-height:0!important;margin-bottom:6px!important;box-shadow:none!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-two-col,.aw-organizer-columns,.cc-state-grid,.md-company-grid,.md-person-grid,.cc-insight-charts,.ard-grid,.ep-detail-layout,.ep-event-sketch-layout){gap:8px!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:auto!important;align-content:start!important;min-height:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-section-heading,.cc-card-heading,.ed-browse-title){gap:5px!important;margin-bottom:5px!important;min-height:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-section-heading,.cc-card-heading,.ard-panel) h2,html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-section-heading,.cc-card-heading,.ard-panel) h3{font-size:15px!important;line-height:1.25!important;margin:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-metric-grid,.ep-stats,.cc-kpi-grid):not(.ig-desktop-only){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:0!important;background:#fff!important;border:1px solid #e2e5e8!important;border-radius:9px!important;padding:0!important;min-height:0!important;height:auto!important;box-shadow:none!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-metric,.ep-stats>div,.cc-kpi){display:flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:baseline!important;justify-content:flex-start!important;align-content:center!important;gap:3px 6px!important;padding:6px 8px!important;min-height:34px!important;height:auto!important;min-width:0!important;background:#fff!important;color:#27313a!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-metric,.ep-stats>div,.cc-kpi)>:is(strong,b){font-size:17px!important;line-height:1.1!important;color:#247537!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-metric,.ep-stats>div,.cc-kpi)>:is(span,small,.aw-metric-label){font-size:11px!important;line-height:1.2!important;color:#27313a!important;min-width:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-metric,.ep-stats>div,.cc-kpi)>svg,html body .ep-shell.ep-shell.ep-shell .ep-main .aw-metric-icon{display:none!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-metric-grid,.ep-stats,.cc-kpi-grid)>div:nth-child(even){border-left:1px solid #e2e5e8!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.aw-metric-grid,.ep-stats,.cc-kpi-grid)>div:nth-child(n+3){border-top:1px solid #e2e5e8!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ig-admin-heading{display:flex!important;align-items:center;gap:9px;margin:0 0 8px!important;padding:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ig-admin-heading h2{font-size:19px!important;margin:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ig-admin-heading p{font-size:11px!important;margin:2px 0 0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.ep-form,.aw-form-panel,.cc-location-form,.cc-action-composer,.evs-event-form,.aw-profile-form){gap:8px!important;min-height:0!important;height:auto!important;max-width:100%!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.ep-field,.aw-field,.cc-field){min-width:0!important;gap:3px!important;margin:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.ep-field,.aw-field,.cc-field)>:is(label,span){font-size:12px!important;line-height:1.3!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.ep-field,.aw-field,.cc-field) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0!important;max-width:100%!important;font-size:16px!important;padding:7px 8px!important;min-height:40px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.ep-button,.ep-back,.ep-export-button){min-height:40px!important;padding:7px 10px!important;font-size:12px!important;white-space:normal!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-page{padding:0!important;gap:8px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-grid{display:flex!important;flex-direction:column!important;gap:6px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-card{display:grid!important;grid-template-columns:88px minmax(0,1fr)!important;min-height:90px!important;height:auto!important;align-items:stretch!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-cover{height:100%!important;min-height:90px!important;aspect-ratio:auto!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-status{top:4px;right:4px;font-size:9px;padding:3px}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-body{padding:7px!important;gap:4px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-body h3{font-size:13px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-footer{padding-top:4px!important;gap:4px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-meta{font-size:11px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .att-visual-action{padding:4px 6px!important}
+html body .ep-shell.ep-shell.ep-shell.ig-admin .ep-main :is(.emw,.emw-main){display:flex!important;flex-direction:column!important;gap:8px!important;min-height:0!important;height:auto!important;align-content:start!important}
+html body .ep-shell.ep-shell.ep-shell.ig-admin .ep-main .emw-toolbar{min-height:0!important;height:auto!important;gap:6px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ep-detail-copy p{font-size:13px!important;line-height:1.45!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ep-detail-layout dl>div{gap:4px!important;padding:6px 0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .cc-profile-summary{gap:8px!important;padding:8px!important;min-height:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .cc-profile-summary h2{font-size:19px!important;margin:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .cc-profile-details{gap:6px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .cc-participation-donut{aspect-ratio:1!important;width:110px!important;height:110px!important;max-width:100%!important;flex-shrink:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ig-desktop-only{display:none!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main :is(.cc-att-table,.aw-table-wrap,.ep-table-wrap){max-width:100%!important;overflow-x:auto!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .ard-heading{display:flex!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .evb-kpis{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .evb-kpis .evd-card{display:flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:baseline!important;gap:4px!important;min-height:34px!important;padding:6px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .evb-kpis svg{display:none!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .evb-kpis strong{font-size:17px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evb-page .evb-kpis span{font-size:10px!important}
+}

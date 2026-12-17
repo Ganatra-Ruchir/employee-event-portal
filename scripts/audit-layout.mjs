@@ -67,6 +67,12 @@ try{
      return {vw:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,left:box.left,right:box.right,navRight:n.right,padL:parseFloat(style.paddingLeft),padR:parseFloat(style.paddingRight),maxWidth:style.maxWidth,overflow:[...main.querySelectorAll(".ep-field input,.ep-field select,.ep-field textarea")].filter(el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().right>box.right+2).length};
     });
     const label=email+" "+route+" "+viewport.width;
+    if(viewport.width<768){
+     const defects=await page.evaluate(()=>{const header=document.querySelector(".ep-topbar").getBoundingClientRect(),footer=document.querySelector(".ig-bottom").getBoundingClientRect(),main=document.querySelector(".ep-main");const shown=el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(el).visibility!=="hidden"};const headings=[...main.querySelectorAll("h1")].filter(shown);return {hiddenHeading:headings.some(el=>el.getBoundingClientRect().top<header.bottom-2),oversizedKpis:[...main.querySelectorAll(".cc-kpi")].filter(shown).filter(el=>el.getBoundingClientRect().height>80).map(el=>el.textContent),navOverlap:footer.top<header.bottom};});
+     assert.equal(defects.hiddenHeading,false,label+": heading behind header");
+     assert.equal(defects.navOverlap,false,label+": fixed navigation overlap");
+     assert.equal(defects.oversizedKpis.length,0,label+": oversized KPIs "+JSON.stringify(defects.oversizedKpis));
+    }
     if(route==="events"){await page.locator(".emw").waitFor();assert.equal(await page.locator(".emw-kpis .cc-kpi").count(),4,label+": event KPIs missing");if(viewport.width<768&&email.startsWith("employee")){assert.equal(await page.locator(".evs-event-stat-strip").isVisible(),true);assert.equal(await page.locator(".emw-kpis").isVisible(),false);assert.ok(await page.locator(".evs-event-stat-strip").evaluate(el=>el.getBoundingClientRect().height<=44));assert.ok(await page.locator(".emw-toolbar").evaluate(el=>{const a=document.querySelector(".evs-event-stat-strip").getBoundingClientRect();return el.getBoundingClientRect().top-a.bottom<30;}),"Large blank gap after event KPIs");assert.ok(await page.locator(".emw-toolbar").evaluate(el=>el.getBoundingClientRect().bottom<innerHeight*.65),"Event filters below fold");}await page.getByRole("button",{name:"list view",exact:true}).click();assert.equal(await page.getByRole("button",{name:"list view",exact:true}).getAttribute("aria-pressed"),"true");await page.getByRole("button",{name:"calendar view",exact:true}).click();assert.equal(await page.locator(".emw-main .evd-calendar").count(),1);await page.getByRole("button",{name:"grid view",exact:true}).click();}
     if(route==="events"){const cards=await page.locator(".ed-tile-grid").evaluateAll(grids=>grids.map(g=>Array.from(g.querySelectorAll(".ed-tile")).map(c=>{const r=c.getBoundingClientRect(),b=c.querySelector(".cc-view-details")?.getBoundingClientRect();return {height:r.height,top:r.top,bottom:r.bottom,button:b?.bottom};}).filter(c=>c.height>0)));for(const group of cards){if(group.length>1)assert.ok(Math.max(...group.map(c=>c.height))-Math.min(...group.map(c=>c.height))<=2,label+": inconsistent event card heights");for(const c of group)for(const d of group)if(Math.abs(c.top-d.top)<=2&&c.button!==undefined&&d.button!==undefined)assert.ok(Math.abs(c.button-d.button)<=2,label+": event details buttons misaligned");}}
     if(route==="attendance"){await page.locator(".att-visual-grid").waitFor();assert.equal(await page.locator(".cc-att-event").count(),0,label+": old attendance rows");const cards=page.locator(".att-visual-card");if(await cards.count())assert.ok(await cards.first().locator(".ed-cover").count(),label+": attendance image missing");}
@@ -94,9 +100,11 @@ try{
      assert.equal(await page.locator(".aw-profile-form").count(),0,label+": inputs shown before Edit");
      const inside=await page.locator(".cc-profile-summary").evaluate(el=>[...el.querySelectorAll("h2,p")].every(node=>node.getBoundingClientRect().right<=el.getBoundingClientRect().right+2));
      assert.ok(inside,label+": long name/email overflows profile card");
-     if(viewport.width===1440){
+     if(viewport.width===1440||viewport.width===390){
       await page.getByRole("button",{name:"Edit profile"}).first().click();
       await page.locator(".aw-profile-form").waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"Profile editor overflows");
+      if(viewport.width===390)await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-profile-edit-mobile.png"});
       await page.getByRole("button",{name:"Cancel"}).last().click();
       assert.equal(await page.locator(".aw-profile-form").count(),0,label+": Cancel left editor visible");
      }
@@ -141,7 +149,7 @@ try{
       console.log("PASS event hover, details, calendar export, reload, back/forward, keyboard focus",email);
      }
     }
-    if(route==="attendance"&&viewport.width===1440){const cards=page.locator(".att-visual-card");if(await cards.count()){await cards.first().click();await page.locator(".cc-att-table").waitFor();await page.getByRole("button",{name:/Back to attendance/}).click();await page.locator(".att-visual-grid").waitFor();console.log("PASS attendance card and back",email);}}
+    if(route==="attendance"&&(viewport.width===1440||viewport.width===390)){const cards=page.locator(".att-visual-card");if(await cards.count()){await cards.first().click();await page.locator(".cc-att-table").waitFor();if(viewport.width===390)await page.screenshot({path:"artifacts/client-ui/"+email.split("@")[0]+"-attendance-detail-mobile.png"});await page.getByRole("button",{name:/Back to attendance/}).click();await page.locator(".att-visual-grid").waitFor();console.log("PASS attendance card and back",email);}}
     checked++;console.log("PASS",label);
    }
    if((email.startsWith("country")||email.startsWith("state"))&&(viewport.width===1440||viewport.width===390)){

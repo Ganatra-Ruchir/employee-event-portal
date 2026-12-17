@@ -15,3 +15,6 @@ Scope: EVS authenticated mobile UI (under 768 CSS pixels). Desktop remains uncha
 - Maintain accessibility, actual data, authorization and existing desktop functionality.
 
 These checks are regression gates, not a guarantee that every future visual defect will be caught.
+
+## All-role extension
+The shared compact contract applies to root, country manager, state manager and employee authenticated workspaces, including organization and invitation management, accounts, people, hierarchy, attendance, event detail/create/edit, profile edit, approvals and nested forms. Mobile geometry audits check visible headings, KPI height, viewport overflow and navigation. Capture subpage screenshots where supported by demo fixtures; remote-only workflows require authorized staging fixtures and manual review. Do not remove required actions or fabricate data to achieve density.
