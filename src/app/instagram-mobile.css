@@ -176,3 +176,47 @@ html body .ep-shell .ig-impact-page .evd-donut-center small{font-size:9px!import
 html body .ep-shell .ig-impact-page .cc-impact-chart:first-child .cc-chart-legend{display:grid!important;gap:4px!important;padding:0!important;margin:0!important}
 }
 @media(max-width:350px){html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip)>div{flex-wrap:wrap!important;gap:2px!important}html body .ep-shell :is(.mh-metrics,.ig-metric-grid,.evs-event-stat-strip) small{font-size:9px!important}}
+
+.evs-mobile-impact,.evs-demo-short{display:none}
+@media(max-width:767px){
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density,html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw,html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-main{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;align-content:start!important;gap:8px!important;min-height:0!important;height:auto!important;max-height:none!important;grid-template-rows:none!important;grid-auto-rows:auto!important;margin:0!important;padding:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .ard-heading{position:static!important;min-height:0!important;height:auto!important;margin:0!important;padding:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .ard-heading h1,html body .ep-shell.ep-shell.ep-shell .ep-main .ig-certificate-page>h1{font-size:21px!important;line-height:1.2!important;margin:0 0 5px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-toolbar{display:flex!important;flex-direction:column!important;gap:6px!important;height:auto!important;min-height:0!important;margin:0!important;padding:6px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-list{display:flex!important;flex-direction:column!important;gap:4px!important;height:auto!important;min-height:0!important;padding:4px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-side,html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-kpis{display:none!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-controls{display:flex!important;gap:5px!important;align-items:center!important;min-height:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-controls .evd-search{flex:1;min-width:0}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-view-switch{display:flex!important;gap:2px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-view-switch button{padding:4px!important;min-width:30px!important;min-height:34px!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .evd-event-row{min-height:64px!important;height:auto!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-events-density .emw-results{font-size:11px!important;margin:0!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .ep-demobar{display:flex!important;align-items:center!important;gap:5px!important;min-height:0!important;height:auto!important;padding:5px 7px!important;margin:0 0 6px!important;font-size:10px!important;line-height:1.2!important}
+html body .ep-shell .evs-demo-short{display:inline!important}
+html body .ep-shell.ep-shell.ep-shell .ep-main .evs-mobile-impact{display:flex!important;flex-direction:column;gap:7px;color:#142431;min-width:0}
+.evs-mobile-impact h1{font-size:21px!important;line-height:1.2!important;margin:0!important}
+.evs-mobile-impact .mi-card{padding:8px 10px;border:1px solid #e3e6e8;border-radius:10px;background:white}
+.evs-mobile-impact .mi-card h2{font-size:14px!important;line-height:1.25!important;margin:0 0 5px!important;display:flex;align-items:center;justify-content:space-between}
+.evs-mobile-impact .mi-card h2 small,.evs-mobile-impact .mi-note{font-size:10px;font-weight:400;color:#63707b}
+.evs-mobile-impact .mi-attendance-body{display:grid;grid-template-columns:96px minmax(0,1fr);gap:15px;align-items:center}
+.evs-mobile-impact .mi-donut{width:96px;height:96px;position:relative;flex-shrink:0}
+.evs-mobile-impact .mi-donut svg{display:block;width:96px!important;height:96px!important;max-width:none!important;max-height:none!important}
+.evs-mobile-impact .mi-donut>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.evs-mobile-impact .mi-donut strong{font-size:17px;line-height:1.1}.evs-mobile-impact .mi-donut small{font-size:10px}
+.evs-mobile-impact .mi-legend{display:flex;flex-direction:column;gap:7px}
+.evs-mobile-impact .mi-legend>div,.evs-mobile-impact .mi-sdg>div{display:flex;align-items:center;gap:7px;font-size:11px}
+.evs-mobile-impact .mi-legend i{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.evs-mobile-impact .mi-legend span,.evs-mobile-impact .mi-sdg span{flex:1}
+.evs-mobile-impact .mi-bars{display:flex;gap:7px;height:80px}
+.evs-mobile-impact .mi-bars>div{display:flex;flex:1;flex-direction:column;align-items:center;gap:3px;min-width:0;font-size:10px}
+.evs-mobile-impact .mi-bars>div>span{flex:1;width:60%;display:flex;align-items:flex-end}
+.evs-mobile-impact .mi-bars i{display:block;background:#69a85d;width:100%;border-radius:3px 3px 0 0}
+.evs-mobile-impact .mi-sdg{display:flex;flex-direction:column;gap:4px}
+.evs-mobile-impact .mi-sdg i{display:grid;place-items:center;width:20px;height:20px;color:white;font-size:10px;font-style:normal;border-radius:4px}
+.evs-mobile-impact .mi-contribution{display:flex;align-items:center;gap:6px;border-top:1px solid #eee;padding:6px 0;font-size:11px}
+.evs-mobile-impact .mi-contribution svg{color:#34753d;flex-shrink:0}
+.evs-mobile-impact .mi-contribution span{flex:1;display:flex;flex-direction:column;gap:2px}
+.evs-mobile-impact .mi-contribution small{font-size:10px;color:#63707b}
+.evs-mobile-impact button{background:none;border:0;color:#a71153;font-size:11px;padding:5px;min-height:30px}
+html{scroll-padding-top:52px}
+}

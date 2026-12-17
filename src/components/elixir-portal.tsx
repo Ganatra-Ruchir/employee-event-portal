@@ -493,7 +493,7 @@ function PortalApplication(){
       setSelectedEvent(null);
     }
     setView(v);setNotice("");setAccountMenuOpen(false);setShowAttendees(false);setMenu(false);setDirectorySearch("");
-    window.scrollTo({top:0});
+    window.scrollTo({top:0,behavior:"instant"});document.querySelector(".ep-main")?.scrollTo({top:0,behavior:"instant"});
   };
   const openEvent=(id:string)=>{
     setSelectedEvent(id);goto("event");
@@ -785,7 +785,7 @@ function PortalApplication(){
     {menu&&<nav className="ig-more" aria-label="More pages"><h2>More</h2>{mobileMore.map(v=><button key={v} data-view={v} onClick={()=>goto(v)}>{v==="profile"?<UserRound size={20}/>:v==="achievements"?<Award size={20}/>:<Menu size={20}/>}<span>{pageName(v)}</span><ChevronRight size={16}/></button>)}<button onClick={()=>{setMenu(false);logout();}}><LogOut size={20}/><span>Sign out</span><ChevronRight size={16}/></button></nav>}
     <div className="ep-layout">
      <main className="ep-main" id="main-content" tabIndex={-1}>
-                {!remote&&<div className="ep-demobar"><strong>Preview mode.</strong> Fictional sample data stays in this browser. It is not shared between devices.</div>}
+                {!remote&&<div className="ep-demobar"><strong>Preview mode.</strong> <span className="ig-desktop-only">Fictional sample data stays in this browser. It is not shared between devices.</span><span className="evs-demo-short">Sample data · browser only</span></div>}
         {savingAction&&<div className="evs-saving-status" role="status">Saving changes…</div>}{notice&&<div className="ep-info ep-notice" role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={()=>setNotice("")}><X size={17}/></button></div>}
         {resetResult&&<div className="ep-reset-result" role="status">
           <div><strong>Temporary password for {resetResult.email}</strong><p>Give it to them privately. It is shown only once; they&apos;ll choose a new password when they sign in.</p></div>

@@ -20,7 +20,7 @@ export default function EmployeeEvents({user,data,events,now,onOpen}:{user:Perso
  const reminders=upcoming.filter(e=>own.get(e.id)==="going"&&Date.parse(e.startsAt)-now<=7*86400000);
  const label=(e:PortalEvent)=>own.get(e.id)==="going"?"Registered":own.get(e.id)==="waitlisted"?"Waitlist #"+waitlistPosition(e.id,user.id,data):undefined;
  const openId=(id:string)=>{const e=published.find(e=>e.id===id);if(e)onOpen(e);};
- return <div className="employee-events-workspace">
+ return <div className="employee-events-workspace evs-events-density">
  <header className="ard-heading"><div><small>YOUR COMPANY · VOLUNTEERING</small><h1>Explore events</h1><p>Find opportunities, track your registrations and plan your next volunteering activity.</p></div></header>
  <div className="emw">
  <main className="emw-main" aria-label="Event catalogue">
