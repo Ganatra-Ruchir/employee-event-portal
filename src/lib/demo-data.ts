@@ -1,7 +1,7 @@
 import {DEMO_GOALS} from "./employee-impact";
 import {DEMO_PASSWORD,type PortalData,type Person,type PortalEvent,type RegistrationStatus} from "./portal-model";
 import type {PreviewState} from "./v3-preview";
-export const DEMO_DATA_VERSION=2;
+export const DEMO_DATA_VERSION=3;
 const organizations=[
  {id:"elixir",name:"Elixir Foundation",prefix:"ELX",area:"202",locations:[["Gujarat","Ahmedabad","Surat"],["Maharashtra","Mumbai","Pune"],["Rajasthan","Jaipur","Udaipur"]]},
  {id:"micron",name:"Micron",prefix:"MIC",area:"212",locations:[["Gujarat","Sanand","Ahmedabad"],["Karnataka","Bengaluru","Mysuru"],["Telangana","Hyderabad","Warangal"]]},
@@ -62,7 +62,12 @@ export function createDemoData(now=Date.now()):PortalData{
      p.jobTitle=["Associate","Analyst","Coordinator","Specialist","Executive"][i%5];p.phone="+1 "+org.area+" 555-"+String(100+i).padStart(4,"0");
      employees.push(p);data.users.push(p);member(id,"employee",stateId,branchId);
     }
+    // An unused suspended employee per branch demonstrates status filtering without corrupting attendance history.
+    const archivedId=branchId+"-suspended";
+    data.users.push({...base(archivedId,"Demo Inactive "+city,"inactive-"+si+"-"+bi+"@"+domain,"employee","Operations",org.prefix+"-IN"+si+bi),status:"suspended"});
+    member(archivedId,"employee",stateId,branchId);
    });
+   data.users.push({...base(stateId+"-pending","Demo Signup "+state,"pending-"+si+"@"+domain,"employee","Community Programs",org.prefix+"-P"+si),verified:false});
   });
   activities.forEach(([title,category,description],ei)=>{
    const past=ei<14,day=past?-(125-ei*9):3+(ei-14)*6,minutes=90+(ei%4)*30,city=org.locations[ei%3][1+ei%2],eventId=org.id+"-event-"+(ei+1),status:PortalEvent["status"]=ei===22?"draft":ei===23?"cancelled":"published",format:PortalEvent["format"]=ei%7===6?"online":ei%5===4?"hybrid":"in_person";
@@ -71,7 +76,7 @@ export function createDemoData(now=Date.now()):PortalData{
    if(ei%4===2)event.speakers=[{id:eventId+"-speaker-1",name:"Demo Facilitator "+(ei+1),jobTitle:"Community Program Facilitator",company:org.name,talkTitle:"Introduction and practical activities",bio:"Fictional facilitator profile for testing the speaker gallery.",agendaSlot:"10:00 AM – Orientation"},{id:eventId+"-speaker-2",name:"Demo Volunteer Lead "+(ei+1),jobTitle:"Volunteer Coordinator",company:org.name,talkTitle:"Team participation and impact",bio:"Sample speaker profile for preview only.",agendaSlot:"10:45 AM – Guided activity"}];
    data.events.push(event);
    if(status!=="published")return;
-   const confirmed=ei===16?20:24+ei%9,featured=ei<12||(ei>=14&&ei<=17),order=Array.from({length:60},(_,k)=>(k+ei*7+oi*3)%60).filter(i=>i!==0);
+   const confirmed=ei===16?20:24+ei%9,featured=ei<12||(ei>=14&&ei<=17),order=Array.from({length:60},(_,k)=>(k+ei*7+oi*3)%60).filter(i=>i!==0&&i%20!==19);
    const localFirst=ei===12||ei===13?[...order.filter(i=>Math.floor(i/20)===ei%3),...order.filter(i=>Math.floor(i/20)!==ei%3)]:order;
    const indices=featured?[0,...localFirst]:localFirst;const registered=indices.slice(0,confirmed);
    const reg=(i:number,s:RegistrationStatus)=>data.registrations.push({id:eventId+"-reg-"+i,eventId,userId:employees[i].id,status:s,createdAt:date(day-7,12),waitlistedAt:s==="waitlisted"?date(day-6,12):null});
@@ -89,6 +94,48 @@ export function createDemoData(now=Date.now()):PortalData{
     const unregistered=indices.filter(i=>!registered.includes(i)).slice(-2);
     unregistered.forEach(i=>{const p=employees[i],scope=v3.members.find(m=>m.user_id===p.id)!;v3.walkIns!.push({eventId,employeeId:p.employeeNumber!,phone:p.phone!,userId:p.id,organizationId:org.id,countryCode:"IN",stateId:scope.state_id,updatedBy:managerId,updatedAt:endsAt});v3.contributions.push({event_id:eventId,user_id:p.id,volunteer_minutes:minutes-30,contribution:"Walk-in volunteer support",verified_at:endsAt});});
    }
+  });
+
+  // Cover all six reporting months and each individual state, not only organization-level totals.
+  // The last active employee in each state deliberately has no registrations so non-participation can be tested.
+  org.locations.forEach(([state,city],si)=>{
+   const stateId=org.id+"-state-"+si,local=employees.slice(si*20,si*20+19);
+   const month=new Date(now+19800000);
+   const sample=(key:string,title:string,start:number,status:PortalEvent["status"],capacity:number,goal:number):PortalEvent=>{
+    const id=org.id+"-scenario-"+si+"-"+key;
+    const e:PortalEvent={id,companyId:org.id,countryCode:"IN",stateId,title,summary:"Fictional demo volunteer activity.",description:"Sample activity for testing the volunteer workflow in "+state+".",category:"Community",format:"in_person",location:city+" · Demo venue",onlineLink:"",startsAt:new Date(start).toISOString(),endsAt:new Date(start+90*60000).toISOString(),deadline:new Date(start-3600000).toISOString(),capacity,contactEmail:"country@"+domain,status,cancellationReason:status==="cancelled"?"Demo: venue unavailable":"",createdBy:managerId,waitlistEnabled:true,primarySdg:goal};
+    data.events.push(e);return e;
+   };
+   const register=(e:PortalEvent,p:Person,status:RegistrationStatus)=>{
+    const createdAt=new Date(Math.min(now-60000,Date.parse(e.startsAt)-86400000)).toISOString();
+    data.registrations.push({id:e.id+"-reg-"+p.id,eventId:e.id,userId:p.id,status,createdAt,waitlistedAt:status==="waitlisted"?createdAt:null});
+   };
+   for(let m=5;m>=0;m--){
+    const monthStart=Date.UTC(month.getUTCFullYear(),month.getUTCMonth()-m,1)-19800000;
+    const start=Math.min(monthStart+8*86400000+10*3600000,now-3*3600000);
+    if(start<monthStart)continue; // Never claim attendance before a month actually begins.
+    const event=sample("month-"+m,["Community Reading Club","Neighborhood Garden Care","Digital Learning Support","Health Outreach Support","Food Kit Assembly","Community Volunteer Day"][5-m],start,"published",18,[4,15,4,3,2,11][5-m]);
+    const participants=[local[0],...local.slice(1).filter((_,i)=>(i+m)%3!==0)].slice(0,12);
+    participants.forEach((p,k)=>{
+     register(event,p,"going");
+     const present=k===0||k%5!==4;
+     v3.attendanceMarks!.push({eventId:event.id,userId:p.id,status:present?"present":"absent",updatedBy:managerId,updatedAt:event.endsAt});
+     if(present)v3.contributions.push({event_id:event.id,user_id:p.id,volunteer_minutes:90,contribution:"Verified sample volunteering",verified_at:event.endsAt});
+    });
+   }
+   const pending=sample("attendance","Community Outreach · Attendance Review",now-2*86400000,"published",24,10);
+   local.slice(0,8).forEach(p=>register(pending,p,"going"));
+   const absent=sample("mixed","Volunteer Follow-up Session",now-4*86400000,"published",20,4);
+   [local[0],local[1],local[2]].forEach((p,i)=>{
+    register(absent,p,"going");
+    if(i!==2)v3.attendanceMarks!.push({eventId:absent.id,userId:p.id,status:"absent",updatedBy:managerId,updatedAt:absent.endsAt});
+   });
+   const full=sample("full","Community Workshop · Waitlist",now+10*86400000,"published",8,8);
+   local.slice(1,9).forEach(p=>register(full,p,"going"));
+   [local[0],local[9],local[10]].forEach(p=>register(full,p,"waitlisted"));
+   register(full,local[11],"cancelled");
+   sample("draft","Upcoming Volunteer Planning",now+16*86400000,"draft",20,17);
+   sample("cancelled","Community Activity · Cancelled",now+18*86400000,"cancelled",20,11);
   });
   data.invitations.push({id:org.id+"-invite-accepted",email:"country@"+domain,companyId:org.id,role:"company_admin",code:org.prefix+"-DEMO-ACCEPTED",accepted:true},{id:org.id+"-invite-pending",email:"future.admin@"+domain,companyId:org.id,role:"company_admin",code:org.prefix+"-DEMO-PENDING",accepted:false});
  });
