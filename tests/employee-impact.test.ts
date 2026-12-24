@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createDemoData} from "../src/lib/demo-data";
-import {employeeImpact,eventGoal} from "../src/lib/employee-impact";
-import {previewWorkspace} from "../src/lib/v3-preview";
+import {createDemoData} from "../src/lib/demo/demo-data";
+import {employeeImpact,eventGoal} from "../src/lib/insights/employee-impact";
+import {previewWorkspace} from "../src/lib/demo/v3-preview";
 const now=Date.parse("2026-11-17T10:00:00Z");
 test("employee charts use verified records, not RSVP counts",()=>{
  const d=createDemoData(now),u=d.users.find(p=>p.email==="employee@elixir.example")!,verified=previewWorkspace(u,d).contributions||[];
@@ -24,7 +24,7 @@ test("explicit SDG overrides demo fallback and ordinary events stay unassigned",
  assert.equal(eventGoal({...e,id:"user-created",primarySdg:undefined}),null);
 });
 test("employee dashboard follows KPI then analytics then details order",()=>{
- const c=readFileSync(new URL("../src/components/employee-dashboard.tsx",import.meta.url),"utf8");
+ const c=readFileSync(new URL("../src/features/dashboards/employee-dashboard.tsx",import.meta.url),"utf8");
  const k=c.indexOf("Your impact at a glance"),charts=c.indexOf("<ImpactCharts"),events=c.indexOf("Upcoming registrations ("),history=c.indexOf("Verified contributions");
  assert.ok(k>=0&&k<charts&&charts<history&&events>=0);
  assert.match(c,/<MiniCalendar/);

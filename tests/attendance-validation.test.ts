@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {validWalkInEmployeeId,validWalkInPhone} from "../src/lib/attendance-validation";
+import {validWalkInEmployeeId,validWalkInPhone} from "../src/lib/events/attendance-validation";
 test("walk-in phone accepts legitimate formatted numbers",()=>{
  for(const x of ["9876543210","+91 98765 43210","079 1234-5678"])assert.equal(validWalkInPhone(x),true,x);
 });

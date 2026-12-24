@@ -1,0 +1,41 @@
+/* Design tokens. The theme folder is the source of truth for how EVS looks.
+   Rules here are nested under a repeated :root so they win over the older layout files. */
+:root{
+ --ink:#262426;--ink-2:#5f6660;--ink-3:#69726b;
+ --page:#f5f7f4;--card:#fff;--line:#e5eae3;--line-strong:#cfd8cc;--soft:#f1f5ee;
+ --green:#23702f;--green-deep:#174a21;--green-soft:#e6f4df;--leaf:#51c220;
+ --pink:#ec1e82;--pink-deep:#ad0f59;--pink-soft:#fdebf4;
+ --amber-soft:#fff2d6;--amber-ink:#7a4b00;--red:#b3261e;--red-soft:#fdecea;
+ --r-card:16px;--r-ctl:10px;
+ --lift:0 1px 2px #1b2a1f0d,0 6px 20px #1b2a1f0a;--lift-hover:0 2px 4px #1b2a1f12,0 16px 34px #1b2a1f1f;
+ --ease:cubic-bezier(.2,.8,.2,1);
+ --sans:var(--font-figtree),"Segoe UI",system-ui,sans-serif;
+}
+:root:root:root:root:root{
+ & body{background:var(--page);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+ & :is(button,input,select,textarea,h1,h2,h3,h4){font-family:var(--sans)!important}
+ & :is(h1,h2,h3){text-wrap:balance}
+ & .evs-artwork{display:block;width:100%;height:100%}
+
+ /* Confetti */
+ & .evs-confetti{position:fixed;left:50%;top:46%;z-index:400;pointer-events:none}
+ & .evs-confetti i{position:absolute;width:9px;height:14px;border-radius:2px;animation:evs-burst 1.5s var(--ease) both}
+ & .evs-confetti i:nth-child(3n){border-radius:50%;height:9px}
+
+ /* Goal ring */
+ & .evs-ring{position:relative;width:148px;height:148px;flex:none}
+ & .evs-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+ & .evs-ring circle{fill:none;stroke:#ffffff26;stroke-width:9}
+ & .evs-ring .evs-ring-value{stroke:var(--leaf);stroke-linecap:round;animation:evs-ring 1.1s var(--ease)}
+ & .evs-ring>div{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:2px}
+ & .evs-ring strong{font-size:25px;line-height:1.1;color:#fff}& .evs-ring small{font-size:12px;color:#d6e8d3;max-width:88px;line-height:1.25}
+}
+@keyframes evs-burst{from{transform:translate(0,0) scale(.4);opacity:1}70%{opacity:1}to{transform:translate(var(--x),calc(var(--y) + 260px)) rotate(var(--r));opacity:0}}
+@keyframes evs-ring{from{stroke-dashoffset:var(--ring)}}
+@keyframes evs-rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes evs-grow{from{transform:scaleX(0)}}
+@keyframes evs-grow-up{from{transform:scaleY(0)}}
+@media(prefers-reduced-motion:reduce){:root:root:root:root:root{
+ & *,& *::before,& *::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
+ & .evs-confetti{display:none}
+}}

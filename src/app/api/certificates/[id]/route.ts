@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
-import {databaseEnabled,getSessionWithMembership,sqlPool} from "@/lib/db/server";
-import {certificateEligibilitySql} from "@/lib/db/certificate-eligibility";
-import {renderCertificate} from "@/lib/certificates/engine";
+import {databaseEnabled,getSessionWithMembership,sqlPool} from "@/server/db/server";
+import {certificateEligibilitySql} from "@/server/db/certificate-eligibility";
+import {renderCertificate} from "@/server/certificates/engine";
 import {validateNameField} from "@/lib/certificates/certificate-config";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

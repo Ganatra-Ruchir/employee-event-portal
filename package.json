@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "lucide-react": "0.468.0",
-    "next": "16.4.1",
+    "next": "16.5.3",
     "react": "19.2.1",
     "react-dom": "19.2.1",
     "pg": "8.16.3",
@@ -23,7 +23,7 @@
     "@aws-sdk/s3-request-presigner": "^3.900.0",
     "countrycitystatejson": "26.11.1001",
     "pdf-lib": "1.17.1",
-    "sharp": "0.34.5",
+    "sharp": "0.35.6",
     "qrcode": "1.5.4"
   },
   "devDependencies": {
@@ -31,7 +31,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "16.4.1",
+    "eslint-config-next": "16.5.3",
     "typescript": "^5.9.0",
     "tsx": "^4.20.6",
     "@types/pg": "8.15.5",

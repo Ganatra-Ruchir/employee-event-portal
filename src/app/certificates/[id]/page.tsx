@@ -1,10 +1,10 @@
 import Link from "next/link";
 import {cookies} from "next/headers";
 import {notFound,redirect} from "next/navigation";
-import {databaseEnabled,getSessionWithMembership,sqlPool} from "@/lib/db/server";
-import {certificateEligibilitySql} from "@/lib/db/certificate-eligibility";
-import PrintCertificate from "./print-certificate";
-import "./certificate.css";
+import {databaseEnabled,getSessionWithMembership,sqlPool} from "@/server/db/server";
+import {certificateEligibilitySql} from "@/server/db/certificate-eligibility";
+import PrintCertificate from "@/features/certificates/print-certificate";
+import "@/styles/features/certificate.css";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";

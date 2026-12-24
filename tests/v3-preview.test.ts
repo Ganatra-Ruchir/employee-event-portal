@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {initialData} from "../src/lib/portal-model";
-import {seedPreview,previewAction,previewWorkspace,previewActor} from "../src/lib/v3-preview";
+import {seedPreview,previewAction,previewWorkspace,previewActor} from "../src/lib/demo/v3-preview";
 const hash=async(p:string)=>"test-hash:"+p;
 test("browser seed creates four demo roles and is idempotent",()=>{
  const d=seedPreview(structuredClone(initialData));

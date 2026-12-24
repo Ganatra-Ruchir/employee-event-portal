@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {suggestCities} from "../src/lib/city-suggestions";
+import {suggestCities} from "../src/lib/people/city-suggestions";
 const cities=[{city:"Ahmedabad",state:"Gujarat"},{city:"Mumbai",state:"Maharashtra"},{city:"Surat",state:"Gujarat"},{city:"Ahmednagar",state:"Maharashtra"}];
 test("city typeahead supports partial words and common misspellings",()=>{
  for(const q of ["ahe","ahemadbad","ahemdabad","ahmedabad","AHMEDA"])assert.equal(suggestCities(cities,q)[0]?.city,"Ahmedabad",q);

@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
-import {databaseEnabled} from "@/lib/db/server";
-import {checkMediaStorage} from "@/lib/media/server";
+import {databaseEnabled} from "@/server/db/server";
+import {checkMediaStorage} from "@/server/media/storage";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(){

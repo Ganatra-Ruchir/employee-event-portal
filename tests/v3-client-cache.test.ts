@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {fetchV3Workspace,invalidateV3Workspace} from "../src/lib/v3-client-cache";
+import {fetchV3Workspace,invalidateV3Workspace} from "../src/lib/client/v3-client-cache";
 
 test("concurrent V3 components share one request and reuse the short cache",async()=>{
  const previous=globalThis.fetch;

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createDemoData} from "../src/lib/demo-data";
-import {previewActor,previewWorkspace} from "../src/lib/v3-preview";
-import {attendanceRoster} from "../src/lib/event-attendance";
+import {createDemoData} from "../src/lib/demo/demo-data";
+import {previewActor,previewWorkspace} from "../src/lib/demo/v3-preview";
+import {attendanceRoster} from "../src/lib/events/event-attendance";
 const d=createDemoData(Date.parse("2026-11-17T10:00:00Z"));
 test("three complete demo companies and valid relationships",()=>{
  assert.equal(d.companies.length,3);assert.equal(d.users.length,193);assert.equal(d.events.length,72);assert.equal(d.v3!.branches.length,18);assert.equal(d.v3!.states.length,9);

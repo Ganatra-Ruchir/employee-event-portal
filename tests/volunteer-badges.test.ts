@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildBadges,type BadgeRow} from "../src/lib/volunteer-badges";
+import {buildBadges,type BadgeRow} from "../src/lib/insights/volunteer-badges";
 const now=Date.parse("2026-12-16T12:00:00Z");
 const row=(i:number):BadgeRow=>({id:"e"+i,title:"Volunteer "+i,category:["Education","Environment","Community","Health","Social"][i%5],primary_sdg:i%5+1,starts_at:"2026-01-01T09:00:00Z",ends_at:"2026-01-01T10:00:00Z",verified_at:"2026-01-01T11:00:00Z",certificate_eligible:1,volunteer_minutes:120});
 test("50 verified events unlock Gold once; duplicate and noneligible events never count",()=>{const rows=Array.from({length:50},(_,i)=>row(i));const b=buildBadges([...rows,row(0),{...row(55),certificate_eligible:0}],now);assert.equal(b.events.length,50);assert.equal(b.hours,100);assert.equal(b.milestones.find(a=>a.id==="events-50")?.earned,true);assert.equal(b.next?.target,100);assert.equal(b.special.find(a=>a.id==="sdgs-5")?.earned,true);assert.equal(b.special.find(a=>a.id==="categories-5")?.earned,true);assert.equal(buildBadges(rows.slice(1),now).milestones.find(a=>a.id==="events-50")?.earned,false);});

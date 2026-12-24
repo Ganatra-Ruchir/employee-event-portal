@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {canAssign,canManageScope,type V3Scope,type V3Actor} from "../src/lib/v3-permissions";
+import {canAssign,canManageScope,type V3Scope,type V3Actor} from "../src/lib/access/v3-permissions";
 const branch:V3Scope={organization_id:"a",country_code:"IN",state_id:"gj",branch_id:"office"};
 const country:V3Actor={level:"country_admin",scope:{...branch,state_id:null,branch_id:null}};
 const state:V3Actor={level:"state_admin",scope:{...branch,branch_id:null}};

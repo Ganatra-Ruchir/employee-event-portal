@@ -1,4 +1,4 @@
-import {validWorkEmail} from "./location-validation";
+import {validWorkEmail} from "@/lib/people/location-validation";
 export type Role = "platform_admin" | "company_admin" | "employee";
 export type CompanyStatus = "active" | "suspended";
 export type EventStatus = "draft" | "published" | "cancelled";
@@ -45,7 +45,7 @@ export type PortalEvent = {
 };
 export type Registration = { id:string; eventId:string; userId:string; status:RegistrationStatus; createdAt:string; waitlistedAt?:string|null; promotedAt?:string|null };
 export type Invitation = { id:string; email:string; companyId:string; role:"company_admin"; code:string; accepted:boolean };
-export type PortalData = { companies:Company[]; users:Person[]; events:PortalEvent[]; registrations:Registration[]; invitations:Invitation[]; v3?:import('./v3-preview').PreviewState };
+export type PortalData = { companies:Company[]; users:Person[]; events:PortalEvent[]; registrations:Registration[]; invitations:Invitation[]; v3?:import('@/lib/demo/v3-preview').PreviewState };
 
 export const DEMO_PASSWORD="Demo@2026!";
 export const PERSONAL_DOMAINS = ["gmail.com","yahoo.com","outlook.com","hotmail.com","live.com","icloud.com","aol.com","proton.me","protonmail.com","rediffmail.com"];
@@ -108,6 +108,15 @@ export function canCancel(user:Person,event:PortalEvent,data:PortalData,now=new 
   if(!data.registrations.some(r=>r.eventId===event.id&&r.userId===user.id&&(r.status==="going"||r.status==="waitlisted")))return "You do not have an active RSVP.";
   return null;
 }
+export const MAX_DESCRIPTION=10000;
+const YEAR=366*86400000;
+/** Catches mistyped years. Applied only when an event's schedule is new or changed. */
+export function scheduleIssue(startsAt:string,endsAt:string,now=Date.now()):string|null{
+  const start=Date.parse(startsAt),end=Date.parse(endsAt);
+  if(start-now>5*YEAR)return "Choose a start date within the next five years.";
+  if(end-start>YEAR)return "An event cannot last longer than one year.";
+  return null;
+}
 export function validateEvent(event:PortalEvent,data:PortalData):string|null{
   if(!event||typeof event!=="object"||[event.title,event.summary,event.description,event.location,event.onlineLink,event.contactEmail,event.startsAt,event.endsAt,event.deadline].some(v=>typeof v!=="string"))return "Event details are incomplete or invalid.";
   if(!["in_person","online","hybrid"].includes(event.format)||!CATEGORIES.includes(event.category))return "Choose a valid event category and format.";
@@ -116,6 +125,8 @@ export function validateEvent(event:PortalEvent,data:PortalData):string|null{
   if(event.title.trim().length<3||event.title.trim().length>160)return "Enter an event title of 3–160 characters.";
   const speakerIssue=validateSpeakers(event.speakers||[]);if(speakerIssue)return speakerIssue;
   if(!event.description.trim())return "Enter an event description.";
+  if(event.description.length>MAX_DESCRIPTION)return "Keep the event description under "+MAX_DESCRIPTION+" characters.";
+  if(event.onlineLink.length>2000)return "The meeting link is too long.";
   if(!event.location.trim()&&event.format!=="online")return "Enter an event location.";
   if(event.format!=="in_person"&&!isValidHttpsUrl(event.onlineLink))return "Enter a valid HTTPS meeting link.";
   if(!validWorkEmail(event.contactEmail))return "Enter a valid organiser email.";
@@ -201,8 +212,9 @@ export const initialData:PortalData={
   invitations:[]
 };
 export const makeId=(prefix:string)=>prefix+"-"+Math.random().toString(36).slice(2,12);
+/** Quotes a CSV cell and stops spreadsheets from running it as a formula. */
+export const csvCell=(value:unknown)=>{let s=String(value??"");if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 export function exportCsv(fileName:string,headings:string[],rows:(string|number)[][]){
-  const esc=(value:string|number)=>{let s=String(value);if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-  const blob=new Blob(["\uFEFF",[headings,...rows].map(row=>row.map(esc).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+  const blob=new Blob(["\uFEFF",[headings,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});
   const uri=URL.createObjectURL(blob);const a=document.createElement("a");a.href=uri;a.download=fileName;a.click();URL.revokeObjectURL(uri);
 }

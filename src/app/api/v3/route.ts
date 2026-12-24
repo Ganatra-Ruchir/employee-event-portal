@@ -1,12 +1,12 @@
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
-import {databaseEnabled,getSessionWithMembership,sqlPool,passwordHash,makeToken,logAudit} from "@/lib/db/server";
-import {normalizeLocationName,validLocationName,validWorkEmail,normalizeWorkEmail} from "@/lib/location-validation";
-import {validateBulkEmployees} from "@/lib/bulk-employees";
-import {certificateEligibilitySql} from "@/lib/db/certificate-eligibility";
-import {sameOrigin} from "@/lib/http";
-import {validWalkInEmployeeId,validWalkInPhone} from "@/lib/attendance-validation";
-import {canAssign,canManageScope,type V3Actor,type V3Membership,type V3Scope} from "@/lib/v3-permissions";
+import {databaseEnabled,getSessionWithMembership,sqlPool,passwordHash,makeToken,logAudit} from "@/server/db/server";
+import {normalizeLocationName,validLocationName,validWorkEmail,normalizeWorkEmail,validDisplayName,validPhone} from "@/lib/people/location-validation";
+import {validateBulkEmployees} from "@/lib/people/bulk-employees";
+import {certificateEligibilitySql} from "@/server/db/certificate-eligibility";
+import {sameOrigin,hasNullByte} from "@/server/http";
+import {validWalkInEmployeeId,validWalkInPhone} from "@/lib/events/attendance-validation";
+import {canAssign,canManageScope,type V3Actor,type V3Membership,type V3Scope} from "@/lib/access/v3-permissions";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -55,7 +55,7 @@ export async function POST(req:NextRequest){
   const {user,actor,db}=c;
   if(actor.level==="employee")return fail("Not authorized",403);
   if(Number(req.headers.get("content-length")||0)>120_000)return fail("Request too large",413);
-  const a=await req.json().catch(()=>null);if(!a||typeof a!=="object"||Array.isArray(a))return fail("Invalid request");
+  const a=await req.json().catch(()=>null);if(!a||typeof a!=="object"||Array.isArray(a)||hasNullByte(a))return fail("Invalid request");
   const action=txt(a.action,40),org=txt(a.organization_id),country=txt(a.country_code,20).toUpperCase(),state=txt(a.state_id)||null,branch=txt(a.branch_id)||null;
   const scope:V3Scope={organization_id:org,country_code:country,state_id:state,branch_id:branch};
   if(!org||!/^[A-Z]{2}$/.test(country)||!canManageScope(actor,scope))return fail("Invalid or unauthorized scope",403);
@@ -67,7 +67,9 @@ export async function POST(req:NextRequest){
    let createdEmployees:Record<string,string>[]|undefined;
    let subject="";
    if(action==="country"&&actor.level==="root"){
-    if(name.length<2||name.length>100)return fail("Enter country name");
+    if(!validLocationName(a.name))return fail("Enter country name");
+    const region=new Intl.DisplayNames(["en"],{type:"region"}).of(country);
+    if(!region||region===country||region==="Unknown Region")return fail("Enter a valid two-letter country code");
     const inserted=await client.query("INSERT INTO v3_countries(organization_id,code,name) SELECT id,$2,$3 FROM organizations WHERE id=$1 AND status='active' RETURNING code",[org,country,name]);if(!inserted.rowCount)return fail("Company is unavailable",404);subject=country;
    }else if(["state","stateRename","branch","branchRename"].includes(action)&&actor.level==="country_admin"){
     const isState=action==="state"||action==="stateRename",rename=action.endsWith("Rename");
@@ -139,13 +141,13 @@ export async function POST(req:NextRequest){
     const level=a.level==="state_admin"?"state_admin":a.level==="employee"?"employee":null;
     if(!level||!canAssign(actor,level,scope)||!state||(level==="state_admin"&&branch))return fail("Invalid or unauthorized account scope",403);
     const email=normalizeWorkEmail(a.email);
-    if(name.length<2||name.length>100||!validWorkEmail(email))return fail("Enter name and valid work email");
+    if(!validDisplayName(name)||!validWorkEmail(email))return fail("Enter name and valid work email");
     const valid=await client.query("SELECT 1 FROM organization_domains d JOIN organizations o ON o.id=d.organization_id WHERE d.organization_id=$1 AND d.domain=$2 AND o.status='active'",[org,email.split("@")[1]]);
     if(!valid.rowCount)return fail("Use an approved company email domain",403);
     const location=await client.query("SELECT 1 FROM v3_states s WHERE s.id=$1 AND s.organization_id=$2 AND s.country_code=$3 AND ($4::text IS NULL OR EXISTS(SELECT 1 FROM v3_branches b WHERE b.id=$4 AND b.state_id=s.id AND b.organization_id=s.organization_id AND b.country_code=s.country_code))",[state,org,country,branch]);
     if(!location.rowCount)return fail("Select a valid existing state or branch",403);
     const jobTitle=txt(a.job_title,100),phone=txt(a.phone,25);
-    if(phone&&!/^\+?[0-9 ()-]{7,25}$/.test(phone))return fail("Enter a valid phone number");
+    if(phone&&!validPhone(phone))return fail("Enter a valid phone number");
     subject="EMP-"+randomUUID().toUpperCase();const temporaryPassword=makeToken().slice(0,24);
     await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status,must_change_password,v3_temporary_password_expires_at,job_title,phone) VALUES($1,$2,$3,$4,$5,'employee',$6,true,'active',true,now()+interval '24 hours',$7,$8)",[subject,name,email,await passwordHash(temporaryPassword),txt(a.department,100),org,jobTitle,phone]);
     await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,state_id,branch_id,level) VALUES($1,$2,$3,$4,$5,$6)",[subject,org,country,state,branch,level]);
@@ -171,7 +173,7 @@ export async function POST(req:NextRequest){
     }else if(action==="employeeUpdate"||action==="stateAdminUpdate"){
      const fullName=normalizeLocationName(a.name),newEmail=normalizeWorkEmail(a.email),department=txt(a.department,100),jobTitle=txt(a.job_title,100),phone=txt(a.phone,25);
      if(fullName.length>100||[a.department,a.job_title].some(v=>typeof v==="string"&&v.trim().length>100)||typeof a.phone==="string"&&a.phone.trim().length>25)return fail("Profile fields exceed the allowed length");
-     if(fullName.length<2||!validWorkEmail(newEmail)||phone&&!/^\+?[0-9 ()-]{7,25}$/.test(phone))return fail("Enter a valid employee name, work email and phone");
+     if(!validDisplayName(fullName)||!validWorkEmail(newEmail)||phone&&!validPhone(phone))return fail("Enter a valid employee name, work email and phone");
      const domain=newEmail.split("@")[1];
      const valid=await client.query("SELECT 1 FROM organization_domains WHERE organization_id=$1 AND domain=$2",[org,domain]);
      if(!valid.rowCount)return fail("Use an approved company email domain",403);
@@ -232,13 +234,16 @@ export async function POST(req:NextRequest){
     if(!submitted.rowCount)return fail("Submit registered attendance before adding extras",409);
     const person=await client.query("SELECT u.id,m.* FROM users u JOIN v3_memberships m ON m.user_id=u.id AND m.organization_id=u.organization_id WHERE (upper(u.id)=$1 OR upper('EMP-'||left(u.id,8))=$1) AND u.organization_id=$2 AND u.status='active' AND m.level='employee' AND m.country_code=$3",[employeeId,org,country]);
     if(!person.rowCount)return fail("Select an existing company employee",404);
-    if(person.rowCount){
+    // One person has a short and a long ID; always store the same one so nobody is added twice.
+    const personId=String(person.rows[0].user_id),shortId="EMP-"+personId.slice(0,8).toUpperCase(),walkInId=personId.toUpperCase().startsWith("EMP-")?personId.toUpperCase():shortId;
+    if((await client.query("SELECT 1 FROM v3_attendance_walkins WHERE event_id=$1 AND upper(employee_id)=ANY($2::text[])",[eventId,[walkInId,personId.toUpperCase(),shortId]])).rowCount)return fail("This employee has already been added",409);
+    {
      const m=person.rows[0] as V3Membership;
      if(!canManageScope(actor,m))return fail("Employee is outside your attendance scope",403);
      if((await client.query("SELECT 1 FROM registrations WHERE event_id=$1 AND user_id=$2 AND status='going'",[eventId,m.user_id])).rowCount)return fail("Employee is registered; use the checkbox roster",409);
     }
-    await client.query("INSERT INTO v3_attendance_walkins(event_id,employee_id,phone,added_by,state_id) VALUES($1,$2,$3,$4,$5)",[eventId,employeeId,phone,user.id,person.rows[0].state_id]);
-    subject=eventId+":"+employeeId;
+    await client.query("INSERT INTO v3_attendance_walkins(event_id,employee_id,phone,added_by,state_id) VALUES($1,$2,$3,$4,$5)",[eventId,walkInId,phone,user.id,person.rows[0].state_id]);
+    subject=eventId+":"+walkInId;
    }else if(action==="verify"&&(actor.level==="country_admin"||actor.level==="state_admin")){
     const eventId=txt(a.event_id),userId=txt(a.user_id),minutes=typeof a.volunteer_minutes==="number"?a.volunteer_minutes:NaN;
     if(!Number.isInteger(minutes)||minutes<0||minutes>10080)return fail("Enter valid volunteer minutes");

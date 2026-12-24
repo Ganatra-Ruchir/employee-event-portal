@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {navigationForLevel,mayProvisionEmployees} from "../src/lib/v3-navigation";
+import {navigationForLevel,mayProvisionEmployees} from "../src/lib/access/v3-navigation";
 test("root has organization controls but no direct employee creation",()=>{
  const nav=navigationForLevel("root");
  assert.deepEqual(nav.daily,["home","events","users"]);

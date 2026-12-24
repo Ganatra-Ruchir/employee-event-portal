@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
-import {databaseEnabled,getSessionWithMembership,sqlPool,makeToken,hashToken,logAudit} from "@/lib/db/server";
-import {sameOrigin} from "@/lib/http";
+import {databaseEnabled,getSessionWithMembership,sqlPool,makeToken,hashToken,logAudit} from "@/server/db/server";
+import {sameOrigin,hasNullByte} from "@/server/http";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -44,7 +44,7 @@ export async function POST(req:NextRequest){
  try{
   const a=await actor(req);if(!a)return fail("Sign in to continue",401);
   const body=await req.text();if(body.length>4096)return fail("Request too large",413);
-  let j;try{j=JSON.parse(body);}catch{return fail("Invalid request");}if(!j||typeof j!=="object"||Array.isArray(j))return fail("Invalid request");
+  let j;try{j=JSON.parse(body);}catch{return fail("Invalid request");}if(!j||typeof j!=="object"||Array.isArray(j)||hasNullByte(j))return fail("Invalid request");
   if(j.action==="checkin"){
    if(a.level!=="employee")return fail("Employee account required",403);
    const token=text(j.token);if(!/^[A-Za-z0-9_-]{43}$/.test(token))return fail("Invalid check-in code");

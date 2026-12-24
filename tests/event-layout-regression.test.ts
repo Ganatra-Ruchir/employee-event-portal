@@ -4,8 +4,8 @@ import {readFileSync} from "node:fs";
 const source=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 
 test("event image stays inside a positioned 16:9 frame, rather than overlaying the page",()=>{
- const css=source("src/app/event-layout-polish.css");
- const component=source("src/components/elixir-portal.tsx");
+ const css=source("src/styles/features/event-layout-polish.css");
+ const component=source("src/features/portal/elixir-portal.tsx");
  assert.match(component,/ep-detail-layout ep-event-sketch-layout/);
  assert.match(component,/ep-event-sketch-main/);
  assert.match(css,/\.ep-event-sketch-layout \.ep-banner\.ed-event-detail-preview\s*\{[^}]*position:relative!important/);
@@ -16,7 +16,7 @@ test("event image stays inside a positioned 16:9 frame, rather than overlaying t
 });
 
 test("event About card shows host and attendee summary without Participants panel",()=>{
- const component=source("src/components/elixir-portal.tsx");
+ const component=source("src/features/portal/elixir-portal.tsx");
  assert.match(component,/ep-event-about-community/);
  assert.match(component,/ep-event-host/);
  assert.match(component,/ep-event-attendee-heading/);
@@ -26,15 +26,15 @@ test("event About card shows host and attendee summary without Participants pane
 });
 
 test("account menu and event layout have no separate My events page",()=>{
- const component=source("src/components/elixir-portal.tsx");
+ const component=source("src/features/portal/elixir-portal.tsx");
  assert.doesNotMatch(component,/view==="registrations"/);
  assert.match(component,/ep-account-dropdown/);
  assert.match(component,/ep-event-about-community/);
 });
 
 test("event registration uses a compact count-action-management row",()=>{
- const component=source("src/components/elixir-portal.tsx");
- const css=source("src/app/event-layout-polish.css");
+ const component=source("src/features/portal/elixir-portal.tsx");
+ const css=source("src/styles/features/event-layout-polish.css");
  assert.match(component,/className="ep-panel ep-detail-side ed-linktree-registration cc-priority-registration ep-compact-registration"/);
  assert.match(component,/ep-compact-registration-stats/);
  assert.match(component,/ep-compact-registration-action/);
@@ -46,7 +46,7 @@ test("event registration uses a compact count-action-management row",()=>{
 });
 
 test("event catalog reserves equal card heights and aligns detail actions",()=>{
- const css=source("src/app/portal-wide-alignment.css");
+ const css=source("src/styles/layout/portal-wide-alignment.css");
  assert.match(css,/grid-auto-rows:1fr!important/);
  assert.match(css,/\.ed-tile\{display:flex!important;flex-direction:column!important/);
  assert.match(css,/\.ed-tile-content \.cc-capacity\{margin-top:auto!important/);

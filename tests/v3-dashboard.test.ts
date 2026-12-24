@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type {PortalData} from "../src/lib/portal-model";
-import {countryMonthEventCount,peopleMetrics,stateMetrics} from "../src/lib/v3-dashboard";
+import {countryMonthEventCount,peopleMetrics,stateMetrics} from "../src/lib/insights/v3-dashboard";
 
 const now=new Date(2026,10,24,12).getTime();
 const start=new Date(2026,10,18,11).toISOString();

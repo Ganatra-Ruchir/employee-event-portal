@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {resolvePortalLocation,needsPortalLogin,eventPath,portalPath} from "../src/lib/portal-routing";
-import {navigationForLevel} from "../src/lib/v3-navigation";
+import {resolvePortalLocation,needsPortalLogin,eventPath,portalPath} from "../src/lib/access/portal-routing";
+import {navigationForLevel} from "../src/lib/access/v3-navigation";
 const employee=navigationForLevel("employee"),allowed=[...employee.daily,...employee.settings];
 test("authorized links survive login, unknown or forbidden routes resolve to a canonical page",()=>{
  assert.equal(needsPortalLogin("/events","?event=abc"),true);
