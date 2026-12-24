@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {Figtree} from "next/font/google";
 import "@/styles/base/globals.css";
 import "@/styles/base/theme.css";
@@ -26,4 +26,5 @@ export const metadata:Metadata={
   description:"Secure organization events, team experiences and employee registration.",
   icons:{icon:"/app-icons/192",apple:"/app-icons/180"}
 };
+export const viewport:Viewport={themeColor:"#050506",colorScheme:"dark"};
 export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en" className={figtree.variable}><body>{children}<PointerEffects/></body></html>;}

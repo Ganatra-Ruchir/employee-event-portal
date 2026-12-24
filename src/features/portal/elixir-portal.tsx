@@ -51,7 +51,7 @@ import {optimizeLocalAvatar,optimizePngAvatar,MAX_AVATAR_SOURCE_BYTES} from "@/l
 import {EventQuickActions} from "@/features/events/event-quick-actions";
 import {FirstLoginPasswordChange} from "@/features/auth/first-login-password-change";
 import {EmployeeEventNotifications} from "@/features/events/employee-event-notifications";
-import {ArrowLeft, ArrowRight, CalendarDays, MapPin, ChevronRight, Download, LogOut, Menu, Plus, LayoutDashboard, Building2, Users, Mail, UserRound, Network, UserRoundCheck, Award, X} from "lucide-react";
+import {ArrowLeft, ArrowRight, CalendarDays, MapPin, ChevronRight, Download, LogOut, Menu, Plus, LayoutDashboard, Building2, Users, Mail, UserRound, Network, UserRoundCheck, Award, UserPlus, X} from "lucide-react";
 import {
   activeRegistrations, canCancel, canRegister, cancelLocally, dateText, DEMO_PASSWORD, eventAccess, exportCsv, makeId, registrationLabel, registrationState, remainingPlaces, registerLocally, signupCompany, waitlistedRegistrations, waitlistPosition, promoteWaitlistLocally
 } from "@/lib/portal-model";
@@ -123,7 +123,7 @@ function PortalApplication(){
   const [employeeFilter,setEmployeeFilter]=useState("All");
   const [profilePw,setProfilePw]=useState("");
   const [profileCurrentPw,setProfileCurrentPw]=useState("");
-  const [provisionOpen,setProvisionOpen]=useState(false);
+  const [provisionOpen,setProvisionOpen]=useState<"employee"|"country_admin"|null>(null);
   const [resetResult,setResetResult]=useState<{email:string;temporaryPassword:string}|null>(null);
   // The server no longer recognizes this session (expired, suspended or signed out elsewhere).
   const endSession=useCallback(()=>{
@@ -701,7 +701,7 @@ function PortalApplication(){
         </>}
         {view==="users"&&current.role==="platform_admin"&&<>
           <WorkspaceHeading eyebrow="ELIXIR FOUNDATION · ACCOUNTS" title="Account management" description="Review signup requests, approve or reject access, and manage accounts across organizations."/>
-          {remote&&<><Action onClick={()=>setProvisionOpen(true)}>Create account</Action>{provisionOpen&&<AccountProvision companies={data.companies.filter(c=>c.status==="active")} onClose={()=>setProvisionOpen(false)} onCreate={async details=>{const result=await remoteRequest("provisionAccount",details) as {error?:string;data?:PortalData;email?:string;temporaryPassword?:string};if(result.data)setData(result.data);if(result.email&&result.temporaryPassword){invalidateV3Workspace();setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});setProvisionOpen(false);window.scrollTo({top:0,behavior:"smooth"});}return result.error||(!result.temporaryPassword?"Account response incomplete. Check Accounts before retrying.":null);}}/>}</>}
+          {remote&&<><div className="ep-actions evs-add-people"><Action onClick={()=>setProvisionOpen("employee")}><UserPlus size={17}/> Add employee</Action><Action kind="secondary" onClick={()=>setProvisionOpen("country_admin")}><UserPlus size={17}/> Add manager</Action></div>{provisionOpen&&<AccountProvision kind={provisionOpen} companies={data.companies.filter(c=>c.status==="active")} onClose={()=>setProvisionOpen(null)} onCreate={async details=>{const result=await remoteRequest("provisionAccount",details) as {error?:string;data?:PortalData;email?:string;temporaryPassword?:string};if(result.data)setData(result.data);if(result.email&&result.temporaryPassword){invalidateV3Workspace();setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});setProvisionOpen(null);window.scrollTo({top:0,behavior:"smooth"});}return result.error||(!result.temporaryPassword?"Account response incomplete. Check Accounts before retrying.":null);}}/>}</>}
           {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
           {approvalPerson&&<AccountApproval key={approvalPerson.id} person={approvalPerson} companyName={data.companies.find(c=>c.id===approvalPerson.companyId)?.name||"Company"} onClose={()=>setApprovalPerson(null)} onApprove={async details=>{const result=await remoteRequest("approveUser",{userId:approvalPerson.id,...details});if(result.error)return result.error;if(result.data)setData(result.data);else await remoteRefresh();invalidateV3Workspace();setApprovalPerson(null);setNotice("Account approved. They can now sign in.");return null;}}/>}
            <AccountDirectory now={now} onEdit={remote?p=>setRootEditId(p.id):undefined} people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
