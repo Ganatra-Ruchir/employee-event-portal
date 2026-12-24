@@ -1,4 +1,4 @@
-const colors=["#51c220","#ec1e82","#ffc94d","#23702f"];
+const colors=["#ffffff","#ff6db3","#c9c9d1","#8b8b95"];
 /** One short burst. Decorative only; hidden for people who prefer reduced motion. */
 export function Confetti(){
  return <div className="evs-confetti" aria-hidden="true">{Array.from({length:36},(_,i)=>{

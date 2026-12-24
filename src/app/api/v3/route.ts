@@ -5,6 +5,7 @@ import {normalizeLocationName,validLocationName,validWorkEmail,normalizeWorkEmai
 import {validateBulkEmployees} from "@/lib/people/bulk-employees";
 import {certificateEligibilitySql} from "@/server/db/certificate-eligibility";
 import {sameOrigin,hasNullByte} from "@/server/http";
+import {resolveState,firstPassword} from "@/server/portal/default-location";
 import {validWalkInEmployeeId,validWalkInPhone} from "@/lib/events/attendance-validation";
 import {canAssign,canManageScope,type V3Actor,type V3Membership,type V3Scope} from "@/lib/access/v3-permissions";
 export const runtime="nodejs";
@@ -56,7 +57,8 @@ export async function POST(req:NextRequest){
   if(actor.level==="employee")return fail("Not authorized",403);
   if(Number(req.headers.get("content-length")||0)>120_000)return fail("Request too large",413);
   const a=await req.json().catch(()=>null);if(!a||typeof a!=="object"||Array.isArray(a)||hasNullByte(a))return fail("Invalid request");
-  const action=txt(a.action,40),org=txt(a.organization_id),country=txt(a.country_code,20).toUpperCase(),state=txt(a.state_id)||null,branch=txt(a.branch_id)||null;
+  const action=txt(a.action,40),org=txt(a.organization_id),country=txt(a.country_code,20).toUpperCase(),branch=txt(a.branch_id)||null;
+  let state=txt(a.state_id)||null;
   const scope:V3Scope={organization_id:org,country_code:country,state_id:state,branch_id:branch};
   if(!org||!/^[A-Z]{2}$/.test(country)||!canManageScope(actor,scope))return fail("Invalid or unauthorized scope",403);
   const name=normalizeLocationName(a.name);
@@ -139,6 +141,12 @@ export async function POST(req:NextRequest){
     subject=state+":"+checked.rows.length;
    }else if(action==="provision"){
     const level=a.level==="state_admin"?"state_admin":a.level==="employee"?"employee":null;
+    if(level==="employee"&&!state&&!branch&&actor.level==="country_admin"){
+     if(!(await client.query("SELECT 1 FROM organizations WHERE id=$1 AND status='active' FOR UPDATE",[org])).rowCount)return fail("Company is unavailable",404);
+     const found=await resolveState(client,org,country,null);if("error" in found)return fail(found.error);
+     state=found.value;scope.state_id=state;
+    }
+    const first=firstPassword(a.password,()=>makeToken().slice(0,24));if("error" in first)return fail(first.error);
     if(!level||!canAssign(actor,level,scope)||!state||(level==="state_admin"&&branch))return fail("Invalid or unauthorized account scope",403);
     const email=normalizeWorkEmail(a.email);
     if(!validDisplayName(name)||!validWorkEmail(email))return fail("Enter name and valid work email");
@@ -148,7 +156,7 @@ export async function POST(req:NextRequest){
     if(!location.rowCount)return fail("Select a valid existing state or branch",403);
     const jobTitle=txt(a.job_title,100),phone=txt(a.phone,25);
     if(phone&&!validPhone(phone))return fail("Enter a valid phone number");
-    subject="EMP-"+randomUUID().toUpperCase();const temporaryPassword=makeToken().slice(0,24);
+    subject="EMP-"+randomUUID().toUpperCase();const temporaryPassword=first.value;
     await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status,must_change_password,v3_temporary_password_expires_at,job_title,phone) VALUES($1,$2,$3,$4,$5,'employee',$6,true,'active',true,now()+interval '24 hours',$7,$8)",[subject,name,email,await passwordHash(temporaryPassword),txt(a.department,100),org,jobTitle,phone]);
     await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,state_id,branch_id,level) VALUES($1,$2,$3,$4,$5,$6)",[subject,org,country,state,branch,level]);
     credentials={employeeId:subject,email,temporaryPassword,expiresIn:"24 hours"};

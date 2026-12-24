@@ -1,6 +1,6 @@
 /* Landing, sign-in, signup and company application. */
 :root:root:root:root:root .landing.evs-landing{
- background:#fff!important;color:var(--ink);font-family:var(--sans)!important;overflow:hidden;
+ background:var(--card)!important;color:var(--ink);font-family:var(--sans)!important;overflow:hidden;
  &::before,&::after{display:none!important}
  & main{max-width:1240px;margin:0 auto;padding:0 28px;background:transparent!important}
  & :is(h1,h2,h3){font-family:var(--sans)!important;color:var(--ink)!important;margin:0}
@@ -18,20 +18,20 @@
  & .evs-hero-link{background:none;border:0;color:var(--ink);font-weight:600;font-size:16px;padding:10px 2px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px;text-decoration-color:var(--leaf)}
  & .evs-hero-link:hover{text-decoration-color:var(--pink)}
  & .evs-hero-art{position:relative;aspect-ratio:1/.92}
- & .evs-hero-art figure{position:absolute;margin:0;width:66%;aspect-ratio:16/11;border-radius:22px;overflow:hidden;border:6px solid #fff;box-shadow:0 18px 50px #1b2a1f2e;background:#fff;transition:transform .5s var(--ease);animation:evs-rise .7s var(--ease) both}
+ & .evs-hero-art figure{position:absolute;margin:0;width:66%;aspect-ratio:16/11;border-radius:22px;overflow:hidden;border:6px solid #1b1b20;box-shadow:0 18px 50px #000000aa;background:var(--card);transition:transform .5s var(--ease);animation:evs-rise .7s var(--ease) both}
  & .evs-hero-art figure:nth-child(1){top:0;right:0;rotate:3deg}
  & .evs-hero-art figure:nth-child(2){top:29%;left:0;rotate:-4deg;z-index:2;animation-delay:.12s}
  & .evs-hero-art figure:nth-child(3){bottom:0;right:3%;rotate:2deg;z-index:3;animation-delay:.24s}
  & .evs-hero-art figure:hover{transform:translateY(-8px)}
- & .evs-hero-art figcaption{position:absolute;left:12px;bottom:12px;background:#fff;color:var(--ink);font-weight:600;font-size:14px;border-radius:99px;padding:6px 14px}
+ & .evs-hero-art figcaption{position:absolute;left:12px;bottom:12px;background:var(--card);color:var(--ink);font-weight:600;font-size:14px;border-radius:99px;padding:6px 14px}
  & .evs-causes{padding:0 0 92px}
  & .evs-causes>div{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:30px}
  & .evs-causes .evs-artwork{border-radius:18px;aspect-ratio:4/3;height:auto;transition:transform .4s var(--ease)}
  & .evs-causes article:hover .evs-artwork{transform:translateY(-6px)}
  & .evs-causes h3{margin:16px 0 5px}
- & .evs-steps{background:var(--green-deep);margin:0 calc(50% - 50vw);padding:72px max(28px,calc(50vw - 592px));& h2{color:#fff!important}& h3{color:#fff!important}& p{color:#d6e8d3!important}}
+ & .evs-steps{background:var(--green-deep);margin:0 calc(50% - 50vw);padding:72px max(28px,calc(50vw - 592px));& h2{color:#fff!important}& h3{color:#fff!important}& p{color:#ffffffc7!important}}
  & .evs-steps ol{list-style:none;margin:34px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:36px}
- & .evs-steps li>span{display:grid;place-items:center;width:50px;height:50px;border-radius:15px;background:var(--leaf);color:#0f2e16;margin-bottom:16px}
+ & .evs-steps li>span{display:grid;place-items:center;width:50px;height:50px;border-radius:15px;background:var(--leaf);color:#ffffffc7;margin-bottom:16px}
  & .evs-steps h3{margin-bottom:6px}
  & .evs-company{display:flex;align-items:center;gap:24px;padding:64px 0;& svg{color:var(--pink);flex:none}& div{flex:1}& h2{font-size:26px!important;margin-bottom:6px}}
  & .evs-company>a{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--ink);text-decoration:none;border:1px solid var(--line-strong);border-radius:99px;padding:13px 22px;& svg{color:inherit}}
@@ -39,44 +39,44 @@
  & .evs-landing-footer{border-top:1px solid var(--line);text-align:center;color:var(--ink-3);padding:24px;font-size:14px}
 }
 :root:root:root:root:root .landing{
- & .landing-header{background:#fff!important;border-bottom:1px solid var(--line)!important;box-shadow:none!important;padding:14px 28px!important}
+ & .landing-header{background:var(--card)!important;border-bottom:1px solid var(--line)!important;box-shadow:none!important;padding:14px 28px!important}
  & .landing-brand{font-family:var(--sans)!important;font-weight:700!important;letter-spacing:-.02em!important;color:var(--ink)!important}
  & .landing-mark{background:var(--green)!important;color:#fff!important;border:0!important;box-shadow:inset 0 -4px 0 var(--pink)!important;border-radius:10px!important;transform:none!important}
  & .landing-brand-light{color:var(--pink-deep)!important}
  & .landing-nav{align-items:center!important}
  & .landing-login{color:var(--ink)!important;font-weight:600!important;font-size:15px!important;text-decoration:none!important;display:inline-flex!important;align-items:center;min-height:42px;font-family:var(--sans)!important}
  & .landing-signup{background:var(--green)!important;color:#fff!important;border:0!important;border-radius:99px!important;font-weight:600!important;font-size:16px!important;padding:14px 26px!important;box-shadow:none!important;transition:background .16s,transform .15s var(--ease)!important;text-decoration:none!important}
- & .landing-signup:hover{background:var(--green-deep)!important;transform:translateY(-2px)!important}& .landing-signup svg{transition:transform .2s}& .landing-signup:hover svg{transform:translateX(4px)}
+ & .landing-signup:hover{background:var(--metal)!important;transform:translateY(-2px)!important}& .landing-signup svg{transition:transform .2s}& .landing-signup:hover svg{transform:translateX(4px)}
 }
 :root:root:root:root:root .ep-auth-layout.ep-auth-v2{
- background:#fff!important;font-family:var(--sans)!important;
- & .ep-auth-card{border:0!important;box-shadow:none!important;background:#fff!important;border-radius:0!important}
+ background:var(--card)!important;font-family:var(--sans)!important;
+ & .ep-auth-card{border:0!important;box-shadow:none!important;background:var(--card)!important;border-radius:0!important}
  & h1{font-family:var(--sans)!important;font-size:34px!important;letter-spacing:-.03em!important;font-weight:700!important;color:var(--ink)!important}
  & .ed-eyebrow{display:none!important}
  & .ep-login-mark{background:var(--green)!important;box-shadow:inset 0 -4px 0 var(--pink)!important;border:0!important;border-radius:10px!important}
- & :is(input){border:1px solid var(--line-strong)!important;border-radius:12px!important;min-height:50px!important;background:#fff!important;font-size:16px!important}
+ & :is(input){border:1px solid var(--line-strong)!important;border-radius:12px!important;min-height:50px!important;background:var(--card)!important;font-size:16px!important}
  & .ep-password-wrap{border-radius:12px!important}
- & input:focus{border-color:var(--green)!important;box-shadow:0 0 0 3px #51c22033!important}
+ & input:focus{border-color:var(--green)!important;box-shadow:0 0 0 3px #ff6db333!important}
  & .ep-auth-submit{background:var(--green)!important;border:0!important;border-radius:12px!important;min-height:52px!important;font-weight:600!important;font-size:16.5px!important;justify-content:center!important;gap:10px!important;box-shadow:none!important}
- & .ep-auth-submit:hover{background:var(--green-deep)!important;transform:none!important}
+ & .ep-auth-submit:hover{background:var(--metal)!important;transform:none!important}
  & .ep-info{background:var(--soft)!important;border:0!important;color:var(--ink)!important;border-radius:12px!important;& *{color:var(--ink)!important;border-color:var(--line)!important}}
  & .ep-auth-links button{color:var(--green)!important;font-weight:600!important;font-size:15px!important;text-decoration:none!important}& .ep-auth-links button:hover{text-decoration:underline!important}
  & .ep-auth-aside{background:var(--green-soft)!important;border:0!important;&::before,&::after{display:none!important}}
  & .ep-auth-aside h2{font-size:clamp(28px,3vw,42px)!important;letter-spacing:-.032em!important;font-weight:700!important;color:var(--green-deep)!important;line-height:1.08!important}
- & .ep-auth-aside p{color:#33543a!important;font-size:17px!important}
- & .evs-auth-art{border-radius:26px;overflow:hidden;aspect-ratio:16/10;margin-bottom:30px;background:#fff}
+ & .ep-auth-aside p{color:#ffffffc7!important;font-size:17px!important}
+ & .evs-auth-art{border-radius:26px;overflow:hidden;aspect-ratio:16/10;margin-bottom:30px;background:var(--card)}
 }
 :root:root:root:root:root .join-page{
  background:var(--page)!important;font-family:var(--sans)!important;
- & .join-panel{background:#fff!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:none!important;padding:30px!important}
+ & .join-panel{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:none!important;padding:30px!important}
  & .join-panel>small{display:none!important}
  & :is(h1,h2){font-family:var(--sans)!important;color:var(--ink)!important;letter-spacing:-.028em!important;font-weight:700!important}& h1{font-size:32px!important}& h2{font-size:22px!important}
  & label{font-weight:600!important;color:var(--ink)!important;font-size:14.5px!important}
- & :is(input,select,textarea){background:#fff!important;border:1px solid var(--line-strong)!important;border-radius:12px!important;min-height:48px!important;font-size:16px!important;font-weight:400!important;color:var(--ink)!important}
- & ::placeholder{color:#7b847d!important;font-weight:400!important}
- & :is(input,select,textarea):focus{border-color:var(--green)!important;box-shadow:0 0 0 3px #51c22033!important;outline:0!important}
- & form button[type=submit]{background:var(--green)!important;border:0!important;border-radius:12px!important;min-height:52px!important;font-weight:600!important;font-size:16.5px!important}& form button[type=submit]:hover{background:var(--green-deep)!important}
- & .join-aside{background:var(--green-soft)!important;border:0!important}& .join-aside svg{color:var(--green)!important}& .join-tip{background:#fff!important;color:var(--ink)!important;border:0!important;border-radius:12px!important}
+ & :is(input,select,textarea){background:var(--card)!important;border:1px solid var(--line-strong)!important;border-radius:12px!important;min-height:48px!important;font-size:16px!important;font-weight:400!important;color:var(--ink)!important}
+ & ::placeholder{color:#ffffffc7!important;font-weight:400!important}
+ & :is(input,select,textarea):focus{border-color:var(--green)!important;box-shadow:0 0 0 3px #ff6db333!important;outline:0!important}
+ & form button[type=submit]{background:var(--green)!important;border:0!important;border-radius:12px!important;min-height:52px!important;font-weight:600!important;font-size:16.5px!important}& form button[type=submit]:hover{background:var(--metal)!important}
+ & .join-aside{background:var(--green-soft)!important;border:0!important}& .join-aside svg{color:var(--green)!important}& .join-tip{background:var(--card)!important;color:var(--ink)!important;border:0!important;border-radius:12px!important}
  & a{color:var(--green)}
 }
 @media(max-width:900px){

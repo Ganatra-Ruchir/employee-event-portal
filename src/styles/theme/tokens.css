@@ -1,13 +1,15 @@
-/* Design tokens. The theme folder is the source of truth for how EVS looks.
+/* Palette: black page, silver borders, grey, and transparent black glass. Text is white or pink only.
+   Design tokens. The theme folder is the source of truth for how EVS looks.
    Rules here are nested under a repeated :root so they win over the older layout files. */
 :root{
- --ink:#262426;--ink-2:#5f6660;--ink-3:#69726b;
- --page:#f5f7f4;--card:#fff;--line:#e5eae3;--line-strong:#cfd8cc;--soft:#f1f5ee;
- --green:#23702f;--green-deep:#174a21;--green-soft:#e6f4df;--leaf:#51c220;
- --pink:#ec1e82;--pink-deep:#ad0f59;--pink-soft:#fdebf4;
- --amber-soft:#fff2d6;--amber-ink:#7a4b00;--red:#b3261e;--red-soft:#fdecea;
+ --ink:#fff;--ink-2:#ffffffd1;--ink-3:#ffffffb8;
+ --page:#050506;--card:#16161a99;--line:#c0c0c83d;--line-strong:#c9c9d180;--soft:#ffffff14;
+ --green:#ff8cc4;--green-deep:#ff8cc4;--green-soft:#ffffff14;--leaf:#ff6db3;
+ --pink:#ff6db3;--pink-deep:#ff8cc4;--pink-soft:#ffffff14;
+ --amber-soft:#ffffff14;--amber-ink:#fff;--red:#ff8cc4;--red-soft:#ffffff14;
+ --silver:#c9c9d1;--glass:#0c0c0fd9;--metal:linear-gradient(135deg,#5d5d66,#2c2c32 55%,#46464e);
  --r-card:16px;--r-ctl:10px;
- --lift:0 1px 2px #1b2a1f0d,0 6px 20px #1b2a1f0a;--lift-hover:0 2px 4px #1b2a1f12,0 16px 34px #1b2a1f1f;
+ --lift:none;--lift-hover:0 0 0 1px #c9c9d1a6,0 18px 44px #000000b3;
  --ease:cubic-bezier(.2,.8,.2,1);
  --sans:var(--font-figtree),"Segoe UI",system-ui,sans-serif;
 }

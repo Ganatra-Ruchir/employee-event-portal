@@ -1,17 +1,38 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {RefreshCw,UserPlus} from "lucide-react";
 import {fetchV3Workspace} from "@/lib/client/v3-client-cache";
-type Geo={countries:{organization_id:string;code:string;name:string}[];states:{id:string;organization_id:string;country_code:string;name:string}[];branches:{id:string;organization_id:string;country_code:string;state_id:string;name:string}[]};
-export default function AccountProvision({companies,onClose,onCreate}:{companies:{id:string;name:string}[];onClose:()=>void;onCreate:(details:Record<string,unknown>)=>Promise<string|null>}){
- const dialog=useRef<HTMLDialogElement>(null),[geo,setGeo]=useState<Geo|null>(null),[companyId,setCompany]=useState(""),[countryCode,setCountry]=useState(""),[stateId,setState]=useState(""),[branchId,setBranch]=useState(""),[level,setLevel]=useState("employee"),[name,setName]=useState(""),[email,setEmail]=useState(""),[department,setDepartment]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
- useEffect(()=>{dialog.current?.showModal();let active=true;void fetchV3Workspace<Geo>({force:true}).then(g=>{if(active)setGeo(g);}).catch(()=>{if(active)setError("Unable to load hierarchy.");});return()=>{active=false;};},[]);
- const countries=(geo?.countries||[]).filter(x=>x.organization_id===companyId),states=(geo?.states||[]).filter(x=>x.organization_id===companyId&&x.country_code===countryCode),branches=(geo?.branches||[]).filter(x=>x.organization_id===companyId&&x.country_code===countryCode&&x.state_id===stateId);
- return <dialog ref={dialog} className="evs-confirm" aria-labelledby="provision-title" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}><form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setError("");try{const issue=await onCreate({companyId,countryCode,stateId:level==="employee"?stateId:"",branchId:level==="employee"?branchId:"",level,name,email,department});if(issue)setError(issue);}catch{setError("Unable to create account. Check Accounts before retrying.");}finally{setBusy(false);}}}>
- <h2 id="provision-title">Create account</h2><p>Generate login credentials to share privately. No email is sent.</p>
- <label>Role<select value={level} onChange={e=>setLevel(e.target.value)}><option value="employee">Employee</option><option value="country_admin">Country manager</option></select></label>
- <label>Company<select required value={companyId} onChange={e=>{setCompany(e.target.value);setCountry("");setState("");setBranch("");}}><option value="">Select company</option>{companies.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
- <label>Country<select required value={countryCode} onChange={e=>{setCountry(e.target.value);setState("");setBranch("");}}><option value="">Select country</option>{countries.map(x=><option key={x.code} value={x.code}>{x.name}</option>)}</select></label>
- {level==="employee"&&<><label>State<select required value={stateId} onChange={e=>{setState(e.target.value);setBranch("");}}><option value="">Select state</option>{states.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Branch (optional)<select value={branchId} onChange={e=>setBranch(e.target.value)}><option value="">State-wide</option>{branches.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Department<input value={department} onChange={e=>setDepartment(e.target.value)} maxLength={100}/></label></>}
- <label>Full name<input required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label><label>Work email (username)<input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
- {error&&<p role="alert" className="ep-error">{error}</p>}<div className="evs-confirm-actions"><button type="button" className="ep-button secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="ep-button primary" disabled={busy||!geo}>{busy?"Creating…":"Create account"}</button></div></form></dialog>;
+import {TemporaryPasswordField,newTemporaryPassword} from "@/features/accounts/temporary-password-field";
+type Geo={countries:{organization_id:string;code:string;name:string}[];states:{id:string;organization_id:string;country_code:string;name:string}[]};
+export type AccountKind="employee"|"country_admin";
+/** One short form: name, work email and a first password. Company and location are worked out; questions appear only when there's a real choice. */
+export default function AccountProvision({kind,companies,onClose,onCreate}:{kind:AccountKind;companies:{id:string;name:string;domains:string[]}[];onClose:()=>void;onCreate:(details:Record<string,unknown>)=>Promise<string|null>}){
+ const dialog=useRef<HTMLDialogElement>(null),[geo,setGeo]=useState<Geo|null>(null),[countryChoice,setCountry]=useState(""),[stateChoice,setState]=useState("");
+ const [name,setName]=useState(""),[email,setEmail]=useState(""),[department,setDepartment]=useState(""),[password,setPassword]=useState(newTemporaryPassword),[busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+ useEffect(()=>{dialog.current?.showModal();},[]);
+ useEffect(()=>{let active=true;void fetchV3Workspace<Geo>({force:true}).then(g=>{if(active)setGeo(g);}).catch(()=>{if(active)setError("Unable to load company locations.");});return()=>{active=false;};},[retry]);
+ const manager=kind==="country_admin",label=manager?"manager":"employee",domain=email.trim().toLowerCase().split("@")[1]||"";
+ const company=companies.find(c=>c.domains.some(d=>d.toLowerCase()===domain));
+ const countries=(geo?.countries||[]).filter(c=>c.organization_id===company?.id),countryCode=countries.length===1?countries[0].code:countries.some(c=>c.code===countryChoice)?countryChoice:"";
+ const states=(geo?.states||[]).filter(s=>s.organization_id===company?.id&&s.country_code===countryCode),stateId=states.some(s=>s.id===stateChoice)?stateChoice:"";
+ const unknownDomain=domain.includes(".")&&!company;
+ async function submit(e:React.FormEvent){
+  e.preventDefault();if(busy)return;
+  if(!company){setError("Use a work email of a registered company.");return;}
+  setBusy(true);setError("");
+  try{const issue=await onCreate({level:kind,companyId:company.id,countryCode,stateId:manager?"":stateId,name,email,department,password});if(issue)setError(issue);}
+  catch{setError("Unable to create the account. Check the list before trying again.");}finally{setBusy(false);}
+ }
+ return <dialog ref={dialog} className="evs-confirm" aria-labelledby="provision-title" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}><form onSubmit={submit}>
+  <h2 id="provision-title">Add {label}</h2>
+  <p>{manager?"Managers run events, mark attendance and add employees for their company.":"Employees can join events and see their own volunteering."}</p>
+  <label>Full name<input required minLength={2} maxLength={100} autoComplete="off" value={name} onChange={e=>setName(e.target.value)}/></label>
+  <label>Work email<input required type="email" maxLength={254} autoComplete="off" value={email} onChange={e=>{setEmail(e.target.value);setError("");}} placeholder="name@company.com" aria-describedby="provision-company"/><small id="provision-company">{company?"Company: "+company.name:unknownDomain?"No active company uses "+domain+". Add the company first.":"The company is found from the email."}</small></label>
+  <TemporaryPasswordField value={password} onChange={setPassword} disabled={busy}/>
+  {countries.length>1&&<label>Country<select required value={countryCode} onChange={e=>{setCountry(e.target.value);setState("");}}><option value="">Select country</option>{countries.map(c=><option key={c.code} value={c.code}>{c.name}</option>)}</select></label>}
+  {!manager&&states.length>1&&<label>State<select required value={stateId} onChange={e=>setState(e.target.value)}><option value="">Select state</option>{states.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+  {!manager&&<label>Department (optional)<input maxLength={100} value={department} onChange={e=>setDepartment(e.target.value)}/></label>}
+  {error&&<p role="alert" className="ep-error">{error}{!geo&&<button type="button" className="ep-button plain" onClick={()=>{setError("");setRetry(v=>v+1);}}><RefreshCw size={14}/> Retry</button>}</p>}
+  <div className="evs-confirm-actions"><button type="button" className="ep-button secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="ep-button primary" disabled={busy||!geo}><UserPlus size={16}/> {busy?"Adding…":"Add "+label}</button></div>
+ </form></dialog>;
 }
