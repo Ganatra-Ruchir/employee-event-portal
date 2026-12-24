@@ -1,22 +1,29 @@
 import type { Metadata } from "next";
-import "./globals.css";
-import "./theme.css";
-import "./obsidian.css";
-import "./elixir-brand.css";
-import "./landing-public-theme.css";
-import "./premium-2026.css";
-import "./motion-glass.css";
-import "./header-navigation.css";
-import "./contrast-layout-repair.css";
-import "./light-editorial.css";
-import "./event-layout-polish.css";
-import "./portal-wide-alignment.css";
-import "./workspace-skeleton.css";
-import "./release-polish.css";
-import "./volunteer-badges.css";
+import {Figtree} from "next/font/google";
+import "@/styles/base/globals.css";
+import "@/styles/base/theme.css";
+import "@/styles/base/obsidian.css";
+import "@/styles/base/elixir-brand.css";
+import "@/styles/features/landing-public-theme.css";
+import "@/styles/base/premium-2026.css";
+import "@/styles/base/motion-glass.css";
+import "@/styles/layout/header-navigation.css";
+import "@/styles/layout/contrast-layout-repair.css";
+import "@/styles/base/light-editorial.css";
+import "@/styles/features/event-layout-polish.css";
+import "@/styles/layout/portal-wide-alignment.css";
+import "@/styles/layout/workspace-skeleton.css";
+import "@/styles/layout/release-polish.css";
+import "@/styles/features/volunteer-badges.css";
+import "@/styles/theme/tokens.css";
+import "@/styles/theme/portal.css";
+import "@/styles/theme/public.css";
+import "@/styles/theme/color-motion.css";
+import {PointerEffects} from "@/components/ui/pointer-effects";
+const figtree=Figtree({subsets:["latin","latin-ext"],variable:"--font-figtree",display:"swap"});
 export const metadata:Metadata={
   title:"Employee Volunteer System",
   description:"Secure organization events, team experiences and employee registration.",
   icons:{icon:"/app-icons/192",apple:"/app-icons/180"}
 };
-export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en"><body>{children}</body></html>;}
+export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en" className={figtree.variable}><body>{children}<PointerEffects/></body></html>;}

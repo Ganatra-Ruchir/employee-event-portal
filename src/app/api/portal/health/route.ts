@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {databaseEnabled,sqlPool} from "@/lib/db/server";
+import {databaseEnabled,sqlPool} from "@/server/db/server";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(){

@@ -1,7 +1,7 @@
-import {sameOrigin} from "@/lib/http";
+import {sameOrigin} from "@/server/http";
 import {NextRequest,NextResponse} from "next/server";
-import {databaseEnabled,getSession,sqlPool,snapshot} from "@/lib/db/server";
-import {avatarSignedUrl,deleteAvatar,uploadAvatarPng} from "@/lib/media/server";
+import {databaseEnabled,getSession,sqlPool,snapshot} from "@/server/db/server";
+import {avatarSignedUrl,deleteAvatar,uploadAvatarPng} from "@/server/media/storage";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const fail=(error:string,status:number)=>NextResponse.json({error},{status,headers:{"Cache-Control":"no-store"}});
@@ -14,6 +14,7 @@ export async function POST(req:NextRequest){
  const user=await currentUser(req);
  if(!user)return fail("Sign in required",401);
  if(user.mustChangePassword)return fail("Change your temporary password first",403);
+ if(!req.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data"))return fail("Choose an image to upload",400);
  if(Number(req.headers.get("content-length")||0)>3_500_000)return fail("The processed PNG exceeds the upload limit",413);
  try{
   const body=await req.formData(),file=body.get("avatar");

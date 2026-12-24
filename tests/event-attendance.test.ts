@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {initialData} from "../src/lib/portal-model";
-import {seedPreview,previewWorkspace} from "../src/lib/v3-preview";
-import {attendanceRoster,saveEventAttendance,employeeId,type AttendanceRow} from "../src/lib/event-attendance";
+import {seedPreview,previewWorkspace} from "../src/lib/demo/v3-preview";
+import {attendanceRoster,saveEventAttendance,employeeId,type AttendanceRow} from "../src/lib/events/event-attendance";
 const setup=()=>{
  const data=seedPreview(structuredClone(initialData));
  const admin=data.users.find(u=>u.id==="manager")!,employee=data.users.find(u=>u.id==="employee")!;

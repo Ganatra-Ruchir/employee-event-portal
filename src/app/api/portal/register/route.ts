@@ -1,9 +1,9 @@
-import {validWorkEmail} from "@/lib/location-validation";
-import {sameOrigin} from "@/lib/http";
+import {validWorkEmail,validDisplayName} from "@/lib/people/location-validation";
+import {sameOrigin,hasNullByte} from "@/server/http";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID,randomBytes} from "node:crypto";
-import {databaseEnabled,passwordHash,sqlPool,hashToken} from "@/lib/db/server";
-import {requestSource,takeRequestBudget} from "@/lib/db/request-limit";
+import {databaseEnabled,passwordHash,sqlPool,hashToken} from "@/server/db/server";
+import {requestSource,takeRequestBudget} from "@/server/db/request-limit";
 import {isPersonalDomain} from "@/lib/portal-model";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -15,6 +15,7 @@ export async function GET(req:NextRequest){
  const email=(req.nextUrl.searchParams.get("email")||"").trim().toLowerCase();
  if(!validWorkEmail(email)||isPersonalDomain(email.split("@")[1]||""))return fail("Enter a valid work email");
  try{
+  if(!await takeRequestBudget("signup-check:"+requestSource(req),30,600))return fail("Too many checks. Try again in 10 minutes.",429);
   if(!await activeRoot())return fail("Platform registration is closed until an administrator is configured",403);
   const company=(await sqlPool().query("SELECT o.id,o.name FROM organizations o JOIN organization_domains d ON d.organization_id=o.id WHERE d.domain=$1 AND o.status='active'",[email.split("@")[1]])).rows[0];
   if(!company)return fail("This work email domain is not registered with an active organization",403);
@@ -30,12 +31,12 @@ export async function POST(req:NextRequest){
  if(Number(req.headers.get("content-length")||0)>4000)return fail("Request too large",413);
  let body:{email?:unknown;name?:unknown;department?:unknown;password?:unknown};
  try{const raw=await req.text();if(Buffer.byteLength(raw,"utf8")>4000)return fail("Request too large",413);body=JSON.parse(raw);}catch{return fail("Invalid submission");}
- if(!body||typeof body!=="object"||Array.isArray(body))return fail("Invalid submission");
+ if(!body||typeof body!=="object"||Array.isArray(body)||hasNullByte(body))return fail("Invalid submission");
  const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
  const name=typeof body.name==="string"?body.name.trim():"";
  const department=typeof body.department==="string"?body.department.trim():"";
  const password=typeof body.password==="string"?body.password:"";
- if(!validWorkEmail(email)||isPersonalDomain(email.split("@")[1]||"")||name.length<2||name.length>100||department.length>100||password.length<12||password.length>128)return fail("Invalid registration details");
+ if(!validWorkEmail(email)||isPersonalDomain(email.split("@")[1]||"")||!validDisplayName(name)||department.length>100||password.length<12||password.length>128)return fail("Invalid registration details");
  try{
   if(!await activeRoot())return fail("Platform registration is closed until an administrator is configured",403);
   if(!await takeRequestBudget("signup:"+requestSource(req),12,3600))return fail("Too many account requests. Try again later.",429);

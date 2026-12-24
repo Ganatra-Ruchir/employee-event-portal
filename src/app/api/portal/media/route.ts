@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
-import {databaseEnabled,getSessionWithMembership,sqlPool} from "@/lib/db/server";
-import {mediaOwner,readMedia} from "@/lib/media/server";
+import {databaseEnabled,getSessionWithMembership,sqlPool} from "@/server/db/server";
+import {mediaOwner,readMedia} from "@/server/media/storage";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const notFound=()=>new NextResponse(null,{status:404,headers:{"Cache-Control":"no-store"}});

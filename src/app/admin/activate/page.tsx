@@ -2,7 +2,7 @@
 import {Suspense,useState} from "react";
 import {useSearchParams,useRouter} from "next/navigation";
 import {ArrowRight,ShieldCheck} from "lucide-react";
-import "./activate.css";
+import "@/styles/features/activate.css";
 function AdminActivation(){
  const params=useSearchParams();
  const router=useRouter();

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {fetchPortalSnapshot,invalidatePortalSnapshot} from "../src/lib/portal-client-cache";
+import {fetchPortalSnapshot,invalidatePortalSnapshot} from "../src/lib/client/portal-client-cache";
 test("portal GETs share one in-flight request but never cache completed authenticated snapshots",async()=>{
  const original=globalThis.fetch;let calls=0;
  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({enabled:true,currentId:null}),{status:200});};

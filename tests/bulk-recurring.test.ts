@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseEmployeeTsv,validateBulkEmployees} from "../src/lib/bulk-employees";
-import {makeRecurringDrafts} from "../src/lib/recurring-events";
-import {createDemoData} from "../src/lib/demo-data";
+import {parseEmployeeTsv,validateBulkEmployees} from "../src/lib/people/bulk-employees";
+import {makeRecurringDrafts} from "../src/lib/events/recurring-events";
+import {createDemoData} from "../src/lib/demo/demo-data";
 test("bulk validates rows, duplicates, limit and pasted spreadsheet header",()=>{
  assert.equal(parseEmployeeTsv("Name\tEmail\tDepartment\nAlex\tA@company.example\tIT").rows[0].email,"a@company.example");
  assert.ok(parseEmployeeTsv("Alex\ta@company.example\nOther\tA@company.example").error);

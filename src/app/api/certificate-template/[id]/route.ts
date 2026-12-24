@@ -1,10 +1,10 @@
 import {NextRequest,NextResponse} from "next/server";
-import {certificateManager} from "@/lib/certificates/auth";
-import {prepareBackground,renderCertificate} from "@/lib/certificates/engine";
+import {certificateManager} from "@/server/certificates/auth";
+import {prepareBackground,renderCertificate} from "@/server/certificates/engine";
 import {validateNameField} from "@/lib/certificates/certificate-config";
-import {sameOrigin} from "@/lib/http";
-import {logAudit} from "@/lib/db/server";
-import {certificateEligibilitySql} from "@/lib/db/certificate-eligibility";
+import {sameOrigin} from "@/server/http";
+import {logAudit} from "@/server/db/server";
+import {certificateEligibilitySql} from "@/server/db/certificate-eligibility";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});

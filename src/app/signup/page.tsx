@@ -2,7 +2,7 @@
 import {useState} from "react";
 import Link from "next/link";
 import {ArrowRight,CheckCircle2,ShieldCheck,Clock} from "lucide-react";
-import "./signup.css";
+import "@/styles/features/signup.css";
 export default function SignupPage(){
  const [name,setName]=useState(""),[email,setEmail]=useState(""),[department,setDepartment]=useState("");
  const [password,setPassword]=useState(""),[confirm,setConfirm]=useState("");

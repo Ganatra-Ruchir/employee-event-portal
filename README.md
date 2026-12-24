@@ -14,7 +14,7 @@ Production now uses **server-side PostgreSQL**, HTTP-only sessions and scoped co
 
 The original browser-local accounts (and their passwords) are not automatically imported into Neon. The **eight dedicated shared-demo role accounts** use unique temporary passwords distributed privately outside this repository, with mandatory first-login rotation. Other fictional directory records have no usable password until an administrator provisions one.
 
-[Shared Neon activation and five-client test guide](docs/NEON_SHARED_DEMO_ACTIVATION.md) · [UX blueprint](docs/ROLE_BY_ROLE_UX_BLUEPRINT.md)
+[Shared Neon activation and five-client test guide](docs/setup/NEON_SHARED_DEMO_ACTIVATION.md) · [UX blueprint](docs/design/ROLE_BY_ROLE_UX_BLUEPRINT.md)
 
 ### Backend and administrator setup
 
@@ -24,6 +24,28 @@ The original browser-local accounts (and their passwords) are not automatically 
 - A verified transactional-email sender is still needed for manager invitation emails. Without it, the email-dependent invitation flow is not ready.
 - Client testing must verify independently logged-in sessions, organization isolation, and persisted attendance.
 - The separately maintained Railway V4 preview may not include the latest `main` changes.
+
+## Project structure
+
+```text
+src/
+  app/            Pages and API routes only
+  features/       Screens grouped by what they do
+                  accounts, achievements, attendance, auth, certificates, dashboards,
+                  events, landing, organizations, people, portal (app shell)
+  components/ui/  Shared building blocks (buttons, dialogs, avatars, loading states)
+  lib/            Rules and helpers usable in the browser and on the server
+                  access, certificates, client, demo, events, insights, people
+  server/         Server-only code: db, media, certificates, portal (one file per action group)
+  styles/         base (theme), layout (shell and spacing), features
+db/migrations/    Database changes, applied in order
+docs/             setup, features, design, quality
+scripts/          Database and verification scripts
+tests/            Unit tests
+```
+
+Where new code goes: a screen belongs in its `features/` folder; anything that touches the database belongs in `server/`.
+Style files are imported in a fixed order in `src/app/layout.tsx` and `src/app/page.tsx`; later files override earlier ones, so keep the order.
 
 ## Development
 

@@ -2,11 +2,11 @@
 import {useState} from "react";
 import Link from "next/link";
 import {ArrowLeft,ArrowRight,Building2,CheckCircle2,HeartHandshake} from "lucide-react";
-import "../landing.css";
-import "../theme.css";
-import "../signup/signup.css";
+import "@/styles/features/landing.css";
+import "@/styles/base/theme.css";
+import "@/styles/features/signup.css";
 // Share the final branded header/CTA palette with the main landing page.
-import "../impact-workspace.css";
+import "@/styles/features/impact-workspace.css";
 export default function CompanyApplicationPage(){
  const [form,setForm]=useState({organizationName:"",website:"",contactName:"",contactEmail:"",phone:"",workDomain:"",employeeCount:"",message:""});
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[done,setDone]=useState(false);

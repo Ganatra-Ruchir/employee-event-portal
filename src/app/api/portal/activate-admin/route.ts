@@ -1,7 +1,7 @@
-import {sameOrigin} from "@/lib/http";
+import {sameOrigin,hasNullByte} from "@/server/http";
 import {NextRequest,NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
-import {databaseEnabled,sqlPool,hashToken,passwordHash,makeToken} from "@/lib/db/server";
+import {databaseEnabled,sqlPool,hashToken,passwordHash,makeToken} from "@/server/db/server";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function POST(req:NextRequest){
@@ -9,6 +9,7 @@ export async function POST(req:NextRequest){
  if(!databaseEnabled()||!process.env.BOOTSTRAP_ADMIN_EMAIL)return NextResponse.json({error:"Administrator setup is not enabled"},{status:503});
  let body:{token?:string;name?:string;password?:string};
  try{body=await req.json();}catch{return NextResponse.json({error:"Invalid request"},{status:400});}
+ if(!body||typeof body!=="object"||hasNullByte(body))return NextResponse.json({error:"Invalid request"},{status:400});
  const token=String(body.token||""),name=String(body.name||"").trim(),password=String(body.password||"");
  if(!/^[A-Za-z0-9_-]{43}$/.test(token)||name.length<2||name.length>100||password.length<14||password.length>128){
   return NextResponse.json({error:"Invalid setup link, name or password. Password must be at least 14 characters."},{status:400});
