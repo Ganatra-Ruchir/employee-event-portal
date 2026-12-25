@@ -68,15 +68,15 @@ export function EventEditor({event,data,now,onSave,onBack}:{event:PortalEvent;da
       {started&&<small className="ep-hint">Schedule is locked because the event has started. Other details remain editable.</small>}
       <label className="ep-check"><input type="checkbox" checked={form.waitlistEnabled!==false} onChange={e=>update("waitlistEnabled",e.target.checked)}/> Allow waitlist</label>
      </section>
-     <details className="evs-event-advanced" open={advanced} onToggle={e=>setAdvanced(e.currentTarget.open)}><summary>Optional settings <span>Banner, SDG, deadline, contact</span></summary>
+     <details className="evs-event-advanced" open={advanced} onToggle={e=>setAdvanced(e.currentTarget.open)}><summary>Optional settings <span>Banner, SDG, deadline, contact, speakers</span></summary>
       <div className="evs-event-advanced-body"><div className="evs-event-form-grid">
        <FormRow label="Registration deadline"><input type="datetime-local" value={toInput(form.deadline)} onChange={e=>dateChange("deadline",e.target.value)}/></FormRow>
        <FormRow label="Primary SDG"><select value={eventGoal(form)||0} onChange={e=>update("primarySdg",Number(e.target.value))}><option value={0}>Not assigned</option>{SDG_NAMES.map((name,i)=><option key={i} value={i+1}>SDG {i+1} — {name}</option>)}</select></FormRow>
        <FormRow label="Organiser email"><input type="email" value={form.contactEmail} maxLength={254} onChange={e=>update("contactEmail",e.target.value)}/></FormRow>
        <FormRow label="Event banner (up to 5 MB)"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void uploadBanner(e.target.files?.[0])}/></FormRow>
       </div>{form.bannerDataUrl&&<div className="evs-event-banner"><Image src={form.bannerDataUrl} width={280} height={158} unoptimized alt="Event banner preview"/><Action kind="secondary" onClick={()=>update("bannerDataUrl","")}>Remove banner</Action></div>}</div>
-     </details>
      <AdditionalFeatures speakers={form.speakers||[]} onChange={speakers=>update("speakers",speakers)}/>
+     </details>
     </fieldset>
     {error&&<div className="ep-error" role="alert" ref={errorRef} tabIndex={-1}>{error}</div>}
     <div className="evs-event-form-footer"><button type="button" className="ep-button secondary" disabled={busy||uploading} onClick={()=>void leave()}>Cancel</button><div>{published?<button type="submit" value="published" className="ep-button primary" disabled={busy||uploading}>{busy?"Saving…":"Save changes"}</button>:<><button type="submit" value="draft" className="ep-button secondary" disabled={busy||uploading}>{busy?"Saving…":"Save draft"}</button><button type="submit" value="published" className="ep-button primary" disabled={busy||uploading}>Publish event</button></>}</div></div>
