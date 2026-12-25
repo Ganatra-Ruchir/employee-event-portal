@@ -1,4 +1,5 @@
 /** Creating, editing, repeating and cancelling events. */
+import {queueSpeakerInvitations,parseSpeakerRecipients} from "@/server/modules/speakers/queue";
 import {randomUUID} from "node:crypto";
 import {makeRecurringDrafts} from "@/lib/events/recurring-events";
 import {sqlPool, makeToken, logAudit} from "@/server/db/server";
@@ -52,6 +53,9 @@ export async function handleEventsAction({action,args,user}:ActionContext){
    const speakers:Speaker[]|undefined=Array.isArray(e.speakers)?e.speakers.map(s=>({id:/^[A-Za-z0-9_-]{1,120}$/.test(String(s.id??""))?String(s.id):randomUUID(),photoAlt:text(s.photoAlt,200)||undefined,photoDataUrl:typeof s.photoDataUrl==="string"?s.photoDataUrl:undefined,
     photoAspectRatio:typeof s.photoAspectRatio==="number"&&s.photoAspectRatio>0&&s.photoAspectRatio<20?s.photoAspectRatio:undefined,name:text(s.name,120),jobTitle:text(s.jobTitle,120),company:text(s.company,120),
     talkTitle:text(s.talkTitle,200),bio:text(s.bio,2000),agendaSlot:text(s.agendaSlot,120),linkedIn:text(s.linkedIn,300),github:text(s.github,300),website:text(s.website,300)})):undefined;
+   let recipients:ReturnType<typeof parseSpeakerRecipients>;
+   try{recipients=parseSpeakerRecipients(e.speakers||[]);}catch{return error("Invalid speaker invitation email or duplicate speaker ID");}
+   if(recipients.length&&e.status==="published"&&process.env.SPEAKER_INVITATIONS_ENABLED!=="true")return error("Speaker email integration is not enabled. Remove the invitation email or save a draft.");
    // Copy only known fields: anything else a client sends is dropped, never stored.
    const event:PortalEvent={id:e.id.trim(),companyId:e.companyId.trim(),status:e.status,summary:text(e.summary,500),description:typeof e.description==="string"?e.description.trim():"",
     category:e.category,format:e.format,startsAt:e.startsAt,endsAt:e.endsAt,deadline:e.deadline,capacity:e.capacity,primarySdg:e.primarySdg,waitlistEnabled:e.waitlistEnabled,
@@ -106,6 +110,7 @@ export async function handleEventsAction({action,args,user}:ActionContext){
       await client.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,waitlist_enabled,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)",
        [event.id,user.companyId,user.id,event.title,event.status,event.startsAt,event.endsAt,cap,event.waitlistEnabled!==false,payload]);
     }
+    if(event.status==="published"&&recipients.length)await queueSpeakerInvitations(client,event.id,recipients);
     await logAudit(client,user,"event.save",event.id);
     await client.query("COMMIT");
    }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
