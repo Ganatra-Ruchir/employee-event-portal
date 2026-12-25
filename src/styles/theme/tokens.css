@@ -1,15 +1,16 @@
-/* Palette: black page, silver borders, grey, and transparent black glass. Text is white or pink only.
+/* Palette: aged cream paper with a visible grain, solid white, blue and maroon, silver-brown borders and a little pink.
+   Text is dark maroon on paper and white; on blue or maroon it is white.
    Design tokens. The theme folder is the source of truth for how EVS looks.
    Rules here are nested under a repeated :root so they win over the older layout files. */
 :root{
- --ink:#fff;--ink-2:#ffffffd1;--ink-3:#ffffffb8;
- --page:#050506;--card:#16161a99;--line:#c0c0c83d;--line-strong:#c9c9d180;--soft:#ffffff14;
- --green:#ff8cc4;--green-deep:#ff8cc4;--green-soft:#ffffff14;--leaf:#ff6db3;
- --pink:#ff6db3;--pink-deep:#ff8cc4;--pink-soft:#ffffff14;
- --amber-soft:#ffffff14;--amber-ink:#fff;--red:#ff8cc4;--red-soft:#ffffff14;
- --silver:#c9c9d1;--glass:#0c0c0fd9;--metal:linear-gradient(135deg,#5d5d66,#2c2c32 55%,#46464e);
+ --ink:#2e1016;--ink-2:#2e1016e0;--ink-3:#2e1016c7;
+ --page:#fbf5e4;--card:#fff9eab8;--line:#8c7a5866;--line-strong:#8c7a58b3;--soft:#6b4a2a17;
+ --green:#a30f54;--green-deep:#a30f54;--green-soft:#6b4a2a17;--leaf:#d6297f;
+ --pink:#c21a6b;--pink-deep:#a30f54;--pink-soft:#6b4a2a17;
+ --amber-soft:#6b4a2a17;--amber-ink:#2e1016;--red:#7a1230;--red-soft:#7a123014;
+ --silver:#a79f90;--blue:#4d94ff;--maroon:#7a1230;--paper:url("/paper-grain.webp");--maroon-deep:#4a0a1d;--maroon-metal:linear-gradient(135deg,#9c1c42,#5c0d25 58%,#86163a);--blue-soft:#4d94ff33;--blue-metal:linear-gradient(135deg,#2f6fe4,#1a3f96 58%,#2a62cf);--glass:#f8eed8eb;--metal:linear-gradient(135deg,#9c1c42,#5c0d25 58%,#86163a);
  --r-card:16px;--r-ctl:10px;
- --lift:none;--lift-hover:0 0 0 1px #c9c9d1a6,0 18px 44px #000000b3;
+ --lift:none;--lift-hover:0 0 0 1px #8c7a58,0 16px 36px #5c3a1e40;
  --ease:cubic-bezier(.2,.8,.2,1);
  --sans:var(--font-figtree),"Segoe UI",system-ui,sans-serif;
 }

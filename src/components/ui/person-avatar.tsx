@@ -3,7 +3,7 @@ import {useState} from "react";
 import Image from "next/image";
 import type {Person} from "@/lib/portal-model";
 
-const tones=[["#3a3a41","#ffffff"],["#2a2a30","#ff8cc4"],["#4a4a52","#ffffff"],["#232328","#ffffff"]];
+const tones=[["#e6d6b0","#4a0a1d"],["#7a1230","#ffffff"],["#1f4fae","#ffffff"],["#ffffff","#7a1230"]];
 const toneOf=(id:string)=>tones[[...id].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,7)%tones.length];
 export function PersonAvatar({person,size=44}:{person:Person;size?:number}){
  const [failedUrl,setFailedUrl]=useState<string|null>(null);

@@ -29,3 +29,9 @@ Use a responsive catalogue and planning column with equal-height event cards, st
 **Color and motion (requested 2026-12-25; replaces the earlier "restrained color, no gradients" rule).** Each event category and each number card has its own shade family, defined in `src/styles/theme/color-motion.css`. Green and pink still lead. Artwork, the page background and the landing ribbon move continuously; anything clickable never moves on its own, it only reacts to the mouse. Always keep the "Turn animations off" switch and the reduced-motion rules working.
 
 **Black and silver palette (requested 2026-12-25; replaces every earlier color rule).** The whole site uses black, silver borders, grey and transparent black glass. Text is white or pink only (white may be slightly transparent for secondary text). Charts use silver and grey, with pink for the value that needs attention. Exceptions: QR codes stay black on white so phones can scan them, people's own photos and event banners keep their colors, and printed certificates are black on white paper.
+
+**Blue accents (requested 2026-12-25).** Blue joins the black and silver palette on about a third of the accents: main buttons, the selected menu item and tab, every third number card, hour charts, "present" attendance, calendar event days and parts of the artwork. Text is still white or pink only.
+
+**Solid white and maroon (requested 2026-12-25).** Use solid white for one number card in three, date badges, "Registered" labels and the Log in button, always with dark maroon text on it. Use maroon for cancel, suspend and delete actions, pending or cancelled labels and the landing ribbon.
+
+**Vintage paper (requested 2026-12-25; replaces the black surfaces).** Everything that was black is aged, slightly yellow paper with a visible grain. Text is dark maroon on paper and white, and white on blue or maroon; links are deep pink. Blue, maroon, solid white and the motion rules stay as described above.

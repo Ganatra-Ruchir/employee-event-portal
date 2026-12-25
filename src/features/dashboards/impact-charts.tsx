@@ -11,7 +11,7 @@ function sector(a:number,b:number,r:number){
 export default function ImpactCharts({data,userId,companyId,verified,available,now}:{data:PortalData;userId:string;companyId:string|null;verified:Row[];available:boolean;now:number}){
  const {goals,unassigned,outcomes,monthly,attended}=employeeImpact(data,userId,companyId,verified,now);
  const [active,setActive]=useState<number|null>(null);
- const pie=[{name:"Present",value:outcomes.present,color:"#e4e4e9"},{name:"Absent",value:outcomes.absent,color:"#ff6db3"},{name:"Not marked",value:outcomes.unmarked,color:"#4b4b53"}];
+ const pie=[{name:"Present",value:outcomes.present,color:"#2f6fe4"},{name:"Absent",value:outcomes.absent,color:"#7a1230"},{name:"Not marked",value:outcomes.unmarked,color:"#d3c6a8"}];
  const total=pie.reduce((s,x)=>s+x.value,0);let cursor=0;
  const segments=pie.map(p=>{const start=cursor;cursor+=total?p.value/total*100:0;return p.color+" "+start+"% "+cursor+"%";});
  const highest=Math.max(1,...goals.map(g=>g.count)),step=2*Math.PI/17,engaged=goals.filter(g=>g.count>0).sort((a,b)=>b.count-a.count||a.goal-b.goal),maxHours=Math.max(1,...monthly.map(m=>m.hours));
@@ -22,8 +22,8 @@ export default function ImpactCharts({data,userId,companyId,verified,available,n
   </section>
   <section className="cc-impact-chart"><h3>SDG engagement</h3><p className="ep-hint">Verified events by primary UN Sustainable Development Goal</p>
    <div className="cc-chart-stage">{available&&engaged.length>0?<svg className="cc-polar" viewBox="0 0 260 260" role="img" aria-label={engaged.map(g=>"Goal "+g.goal+" "+g.name+": "+g.count+" events").join(", ")||"No goal engagement yet"}>
-    {[.25,.5,.75,1].map(f=><circle key={f} cx="130" cy="130" r={91*Math.sqrt(f)} fill="none" stroke="#ffffff2e" strokeDasharray="3 3"/>)}
-    {goals.map((g,i)=>{const a=i*step-Math.PI/2-step/2,b=a+step,mid=(a+b)/2,[x,y]=point(mid,111);return <g key={g.goal}><line x1="130" y1="130" x2={point(a,91)[0]} y2={point(a,91)[1]} stroke="#ffffff24"/>{g.count>0&&<path d={sector(a+.025,b-.025,91*Math.sqrt(g.count/highest))} fill={g.color} opacity={active===null||active===g.goal?1:.25}><title>{"SDG "+g.goal+" · "+g.name+": "+g.count+" events"}</title></path>}<text x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize="10" fill="#ffffff">{g.goal}</text></g>;})}
+    {[.25,.5,.75,1].map(f=><circle key={f} cx="130" cy="130" r={91*Math.sqrt(f)} fill="none" stroke="#6b4a2a40" strokeDasharray="3 3"/>)}
+    {goals.map((g,i)=>{const a=i*step-Math.PI/2-step/2,b=a+step,mid=(a+b)/2,[x,y]=point(mid,111);return <g key={g.goal}><line x1="130" y1="130" x2={point(a,91)[0]} y2={point(a,91)[1]} stroke="#6b4a2a33"/>{g.count>0&&<path d={sector(a+.025,b-.025,91*Math.sqrt(g.count/highest))} fill={g.color} opacity={active===null||active===g.goal?1:.25}><title>{"SDG "+g.goal+" · "+g.name+": "+g.count+" events"}</title></path>}<text x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize="10" fill="#2e1016">{g.goal}</text></g>;})}
    </svg>:<div className="cc-chart-empty" role="status"><strong>{available?"No SDG engagement yet":"SDG data unavailable"}</strong><span>Verified activity with an assigned goal will appear here.</span></div>}</div>
    <div className="cc-chart-legend cc-sdg-legend">{engaged.slice(0,3).map(g=><button key={g.goal} type="button" aria-pressed={active===g.goal} onClick={()=>setActive(v=>v===g.goal?null:g.goal)}><i style={{background:g.color}}/><span>{g.goal} · {g.name}</span><strong>{g.count}</strong></button>)}</div>
    {engaged.length>3&&<details className="cc-sdg-more"><summary>All remaining goals ({engaged.length-3})</summary><div className="cc-chart-legend">{engaged.slice(3).map(g=><button key={g.goal} type="button" aria-pressed={active===g.goal} onClick={()=>setActive(v=>v===g.goal?null:g.goal)}><i style={{background:g.color}}/><span>{g.goal} · {g.name}</span><strong>{g.count}</strong></button>)}</div></details>}
