@@ -138,7 +138,8 @@ function PortalApplication(){
   const [profileSuccess,setProfileSuccess]=useState("");
   useEffect(()=>{
     void Promise.resolve().then(async()=>{
-      if(process.env.NEXT_PUBLIC_PORTAL_DATABASE_ENABLED!=="true"){
+      // Sample data is only for the local browser demo. A deployed site without a database shows an error instead.
+      if(process.env.PORTAL_BROWSER_DEMO==="1"){
         let restored=createDemoData();let savedSession:string|null=null;
         try{
           const saved=localStorage.getItem(STORE);savedSession=localStorage.getItem(SESSION);

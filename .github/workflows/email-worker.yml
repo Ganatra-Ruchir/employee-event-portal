@@ -13,7 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: curl -fsS --max-time 70 -H "Authorization: Bearer $CRON_SECRET" "$PORTAL_URL/api/cron/email-worker"
+      - run: |
+          curl -fsS --max-time 70 -H "Authorization: Bearer $CRON_SECRET" "$PORTAL_URL/api/cron/email-worker"
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           PORTAL_URL: ${{ vars.PORTAL_URL }}
