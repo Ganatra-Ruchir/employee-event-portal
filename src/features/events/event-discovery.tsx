@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import {SpeakerPreview} from "@/features/speakers/speaker-preview";
 import {LandingArtwork} from "@/features/landing/landing-artwork";
 import { ArrowRight, CalendarDays, MapPin, Clock3, Search, X } from "lucide-react";
 import {activeRegistrations, registrationLabel, registrationState, remainingPlaces} from "@/lib/portal-model";
@@ -85,10 +86,7 @@ export function GoingFaces({event,data,limit=3}:{event:PortalEvent;data:PortalDa
     <span>{regs.length} going</span>
   </div>;
 }
-function SpeakerThumb({src,name}:{src?:string;name:string}){
-  const [failed,setFailed]=useState(false);
-  return src&&!failed?<Image alt="" src={src} width={44} height={44} unoptimized onError={()=>setFailed(true)}/>:<span className="ed-tile-speaker-initials">{initials(name)}</span>;
-}
+
 export function EventTile({event,data,onOpen,now,showHost=false,personalStatus}:{event:PortalEvent;data:PortalData;onOpen:(event:PortalEvent)=>void;now:number;showHost?:boolean;personalStatus?:string}){
   const d=dateParts(event.startsAt);
   const host=data.companies.find(c=>c.id===event.companyId);
@@ -97,9 +95,10 @@ export function EventTile({event,data,onOpen,now,showHost=false,personalStatus}:
   const percent=Math.min(100,Math.max(0,100*filled/Math.max(1,event.capacity)));
   return <button type="button" className="ed-tile" data-category={event.category} onClick={()=>onOpen(event)} aria-label={"View "+event.title}>
     <div className="ed-tile-cover"><EventCover event={event}/><span className="evs-date-badge" aria-hidden="true"><strong>{d.day}</strong>{d.month}</span>{personalStatus?<span className="cc-tile-active">{personalStatus}</span>:null}{event.status!=="published"&&<span className={"ed-tile-status "+event.status}>{event.status}</span>}
+      <SpeakerPreview speakers={event.speakers||[]}/>
       <div className="ed-tile-hover" aria-hidden="true">
         <span>{state==="open"?remainingPlaces(event,data)+" of "+event.capacity+" seats available":registrationLabel(event,data,now)}</span>
-        {(event.speakers||[]).length>0&&<div className="ed-tile-speakers">{(event.speakers||[]).slice(0,3).map(person=><span key={person.id} className="ed-tile-speaker-card"><SpeakerThumb src={person.photoDataUrl} name={person.name}/><small>{person.name}</small></span>)}</div>}
+
       </div>
     </div>
     <div className="ed-tile-content">

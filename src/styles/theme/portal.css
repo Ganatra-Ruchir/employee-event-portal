@@ -283,3 +283,6 @@
  & h1{font-size:25px!important}
  & .evb-kpis{grid-template-columns:1fr!important}
 }}
+
+/* Optional speaker preview, visible without hover. */
+.ed-tile-cover{position:relative}.evs-speaker-preview{position:absolute;right:8px;bottom:8px;z-index:4;display:flex;align-items:center;gap:6px;max-width:65%;padding:5px 8px;border-radius:8px;background:#fff;color:#541b30;border:1px solid #d5c9c4;text-align:left;pointer-events:none}.evs-speaker-preview img,.evs-speaker-preview-avatar{width:34px;height:34px;object-fit:cover;border-radius:5px;flex-shrink:0}.evs-speaker-preview-avatar{display:grid;place-items:center;background:#eee;font-size:11px}.evs-speaker-preview strong,.evs-speaker-preview small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#541b30}.evs-speaker-preview span{min-width:0}.evs-speaker-preview strong{font-size:11px}.evs-speaker-preview small{font-size:10px}

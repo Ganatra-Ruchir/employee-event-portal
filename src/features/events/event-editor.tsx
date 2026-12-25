@@ -7,6 +7,7 @@ import type {EventFormat, EventStatus, PortalData, PortalEvent} from "@/lib/port
 import {SDG_NAMES, eventGoal} from "@/lib/insights/employee-impact";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {Action, Chip, FormRow} from "@/components/ui/form-controls";
+import {AdditionalFeatures} from "@/features/speakers/additional-features";
 import {emailOk} from "@/lib/people/location-validation";
 
 export function EventEditor({event,data,now,onSave,onBack}:{event:PortalEvent;data:PortalData;now:number;onSave:(event:PortalEvent)=>Promise<string|null>;onBack:()=>void}){
@@ -75,6 +76,7 @@ export function EventEditor({event,data,now,onSave,onBack}:{event:PortalEvent;da
        <FormRow label="Event banner (up to 5 MB)"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void uploadBanner(e.target.files?.[0])}/></FormRow>
       </div>{form.bannerDataUrl&&<div className="evs-event-banner"><Image src={form.bannerDataUrl} width={280} height={158} unoptimized alt="Event banner preview"/><Action kind="secondary" onClick={()=>update("bannerDataUrl","")}>Remove banner</Action></div>}</div>
      </details>
+     <AdditionalFeatures speakers={form.speakers||[]} onChange={speakers=>update("speakers",speakers)}/>
     </fieldset>
     {error&&<div className="ep-error" role="alert" ref={errorRef} tabIndex={-1}>{error}</div>}
     <div className="evs-event-form-footer"><button type="button" className="ep-button secondary" disabled={busy||uploading} onClick={()=>void leave()}>Cancel</button><div>{published?<button type="submit" value="published" className="ep-button primary" disabled={busy||uploading}>{busy?"Saving…":"Save changes"}</button>:<><button type="submit" value="draft" className="ep-button secondary" disabled={busy||uploading}>{busy?"Saving…":"Save draft"}</button><button type="submit" value="published" className="ep-button primary" disabled={busy||uploading}>Publish event</button></>}</div></div>
