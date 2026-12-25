@@ -1,6 +1,6 @@
 import type {PortalData,PortalEvent} from "@/lib/portal-model";
 export const SDG_NAMES=["No Poverty","Zero Hunger","Good Health and Well-being","Quality Education","Gender Equality","Clean Water and Sanitation","Affordable and Clean Energy","Decent Work and Economic Growth","Industry, Innovation and Infrastructure","Reduced Inequalities","Sustainable Cities and Communities","Responsible Consumption and Production","Climate Action","Life Below Water","Life on Land","Peace, Justice and Strong Institutions","Partnerships for the Goals"];
-export const SDG_COLORS=["#f0f0f4","#a3a3ad","#cfcfd6","#7d7d87","#f0f0f4","#a3a3ad","#cfcfd6","#7d7d87","#f0f0f4","#a3a3ad","#cfcfd6","#7d7d87","#f0f0f4","#a3a3ad","#cfcfd6","#7d7d87","#f0f0f4"];
+export const SDG_COLORS=["#7a1230","#2f6fe4","#a3967c","#7a1230","#2f6fe4","#a3967c","#7a1230","#2f6fe4","#a3967c","#7a1230","#2f6fe4","#a3967c","#7a1230","#2f6fe4","#a3967c","#7a1230","#2f6fe4"];
 // One primary goal per sample activity; no arbitrary classification of real user-created events.
 export const DEMO_GOALS=[17,15,4,3,4,8,11,2,10,4,6,3,8,12,4,15,4,10,3,4,17,17,17,10];
 export function eventGoal(e:PortalEvent):number|null{

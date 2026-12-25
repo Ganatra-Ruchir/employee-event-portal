@@ -25,7 +25,7 @@ export default function V3PeopleSummary({members,states,branches,data,now,stateA
     </section>
     <section className="cc-insight-card">
       <div className="cc-card-heading"><h3>Monthly participation</h3><span>{new Date(now).toLocaleString("en-IN",{month:"long",year:"numeric"})}</span></div>
-      <div className="cc-donut-body"><div className="cc-participation-donut" role="img" aria-label={percent+" percent of employees registered for an event this month"} style={{background:`conic-gradient(#e4e4e9 0 ${percent}%,#4b4b53 ${percent}% 100%)`}}><div><strong>{percent}%</strong><small>registered</small></div></div>
+      <div className="cc-donut-body"><div className="cc-participation-donut" role="img" aria-label={percent+" percent of employees registered for an event this month"} style={{background:`conic-gradient(#2f6fe4 0 ${percent}%,#d3c6a8 ${percent}% 100%)`}}><div><strong>{percent}%</strong><small>registered</small></div></div>
        <div className="cc-participation-legend"><span><i className="cc-legend-green"/> Active staff registered: <b>{metrics.registeredThisMonth}</b></span><span><i className="cc-legend-grey"/> Active staff not registered: <b>{metrics.notRegisteredThisMonth}</b></span><p className="ep-hint">Registration is not proof of attendance. Verified attendance is shown on the Attendance page.</p></div></div>
     </section>
    </div>
