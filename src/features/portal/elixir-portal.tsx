@@ -29,6 +29,7 @@ const EventQrPanel=dynamic(()=>import("@/features/events/event-qr-panel"),{loadi
 const EventFeedback=dynamic(()=>import("@/features/events/event-feedback"),{loading:FormSkeleton});
 const CertificateTemplateEditor=dynamic(()=>import("@/features/certificates/certificate-template-editor"),{loading:FormSkeleton});
 const ProfileRecognition=dynamic(()=>import("@/features/achievements/profile-recognition"),{loading:()=> <WorkspaceSkeleton kind="achievements"/>});
+const TrackingPage=dynamic(()=>import("@/features/tracking/tracking-page"),{loading:EventSkeleton});
 const EventCalendar=dynamic(()=>import("@/features/calendar/event-calendar"),{loading:EventSkeleton});
 const EmployeeEvents=dynamic(()=>import("@/features/events/employee-events"),{loading:EventSkeleton});
 const EventsWorkspace=dynamic(()=>import("@/features/events/events-workspace"),{loading:EventSkeleton});
@@ -58,13 +59,13 @@ import {
 } from "@/lib/portal-model";
 import type {Company, Invitation, Person, PortalData, PortalEvent, Role} from "@/lib/portal-model";
 
-type View="home"|"achievements"|"events"|"calendar"|"people"|"companies"|"invitations"|"users"|"profile"|"attendance"|"hierarchy"|"event"|"eventForm"|"companyForm";
+type View="home"|"achievements"|"events"|"calendar"|"tracking"|"people"|"companies"|"invitations"|"users"|"profile"|"attendance"|"hierarchy"|"event"|"eventForm"|"companyForm";
 
 const STORE="elixir-events-data-v3",SESSION="elixir-events-session-v2";
 
 const roleName=(role:Role)=>role==="platform_admin"?"Platform admin":role==="company_admin"?"Company admin":"Employee";
 const pageName=(view:View)=>({
-  home:"Discover",achievements:"Achievements",events:"Events",calendar:"Calendar",people:"People",companies:"Companies",
+  home:"Discover",achievements:"Achievements",events:"Events",calendar:"Calendar",tracking:"Tracking",people:"People",companies:"Companies",
   invitations:"Invitations",users:"Accounts",profile:"Profile & settings",attendance:"Attendance",hierarchy:"Hierarchy",event:"Event details",eventForm:"Event form",companyForm:"Company form"
 })[view];
 
@@ -556,7 +557,7 @@ function PortalApplication(){
       <div className="ep-top-left"><button className="ep-menu" aria-label="Toggle navigation" onClick={()=>setMenu(!menu)}><Menu size={20}/></button><span className="ep-brand"><span className="cc-brand-mark" aria-hidden="true">E</span>Employee Volunteer System</span><span className="ep-divider-line"/><span className="ep-context">{current.role==="platform_admin"?"Platform management":company?.name||"Company events"}</span></div>
       <nav className="ep-top-navigation" aria-label="Main navigation">
         <div className="ep-nav-title">{isStateAdmin?"State admin":roleName(current.role)}</div>
-        {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>goto(v)}>{v==="home"?<LayoutDashboard size={18}/>:(v==="events"||v==="calendar")?<CalendarDays size={18}/>:v==="achievements"?<Award size={18}/>:v==="companies"?<Building2 size={18}/>:v==="invitations"?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||isStateAdmin?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
+        {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>goto(v)}>{v==="home"?<LayoutDashboard size={18}/>:(v==="events"||v==="calendar")?<CalendarDays size={18}/>:v==="achievements"?<Award size={18}/>:v==="companies"?<Building2 size={18}/>:(v==="invitations"||v==="tracking")?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||isStateAdmin?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
       </nav>
  
       <div className="ep-top-right">
@@ -587,6 +588,7 @@ function PortalApplication(){
         {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} now={now} onSave={saveEvent} onBack={()=>{setEditingEvent(null);if(data.events.some(e=>e.id===editingEvent.id))openEvent(editingEvent.id);else goto("events");}}/>}
         {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
         {((view==="home"||view==="achievements")&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onAchievements={()=>goto("achievements")} onSave={save} onRemoteChange={remoteRefresh} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"home"}/></SkeletonContext.Provider> }
+        {view==="tracking"&&effectiveLevel!=="employee"&&<TrackingPage/>}
         {view==="calendar"&&<EventCalendar events={companyEvents.filter(e=>e.status==="published"&&eventAccess(current,e,data))} data={data} user={current} now={now} onOpen={openEvent}/>}
          {view==="events"&&current.role==="employee"&&!isStateAdmin&&<EmployeeEvents user={current} data={data} events={companyEvents} now={now} onOpen={e=>openEvent(e.id)}/>}
         {view==="home"&&(current.role==="platform_admin"||isCountryAdmin||isStateAdmin)&&<RoleDashboard key={current.id} user={current} data={data} remote={remote} role={current.role==="platform_admin"?"root":isStateAdmin?"state_admin":"country_admin"} now={now} onEvent={openEvent} onNavigate={goto}/>}
