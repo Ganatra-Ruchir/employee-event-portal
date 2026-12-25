@@ -15,3 +15,5 @@ test("authorized links survive login, unknown or forbidden routes resolve to a c
  assert.equal(portalPath("users"),"/accounts");
  assert.equal(eventPath("a/b?c"),"/events?event=a%2Fb%3Fc");
 });
+
+test("calendar deep link is available to employees",()=>{assert.equal(portalPath("calendar"),"/calendar");assert.equal(resolvePortalLocation("/calendar","",allowed,()=>false).view,"calendar");assert.equal(resolvePortalLocation("/calendar","",["home"],()=>false).view,"home");});

@@ -2,13 +2,13 @@
  * Effective levels come from authenticated V3 membership, not users.role.
  */
 export type PortalAccessLevel="root"|"country_admin"|"state_admin"|"employee";
-export type PortalNavView="home"|"achievements"|"events"|"users"|"attendance"|"people"|"companies"|"invitations"|"hierarchy"|"profile";
+export type PortalNavView="home"|"achievements"|"events"|"calendar"|"users"|"attendance"|"people"|"companies"|"invitations"|"hierarchy"|"profile";
 export function navigationForLevel(level:PortalAccessLevel):{daily:PortalNavView[];settings:PortalNavView[]}{
  switch(level){
-  case "root":return {daily:["home","events","users"],settings:["companies","invitations","hierarchy"]};
-  case "country_admin":return {daily:["home","events","attendance","people"],settings:["hierarchy"]};
-  case "state_admin":return {daily:["home","events","attendance","people"],settings:[]};
-  default:return {daily:["home","events","achievements"],settings:["profile"]};
+  case "root":return {daily:["home","events","calendar","users"],settings:["companies","invitations","hierarchy"]};
+  case "country_admin":return {daily:["home","events","calendar","attendance","people"],settings:["hierarchy"]};
+  case "state_admin":return {daily:["home","events","calendar","attendance","people"],settings:[]};
+  default:return {daily:["home","events","calendar","achievements"],settings:["profile"]};
  }
 }
 export function mayProvisionEmployees(level:PortalAccessLevel):boolean{
