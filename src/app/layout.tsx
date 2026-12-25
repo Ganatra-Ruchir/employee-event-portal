@@ -19,6 +19,7 @@ import "@/styles/theme/tokens.css";
 import "@/styles/theme/portal.css";
 import "@/styles/theme/public.css";
 import "@/styles/theme/color-motion.css";
+import "@/styles/theme/tracking.css";
 import {PointerEffects} from "@/components/ui/pointer-effects";
 const figtree=Figtree({subsets:["latin","latin-ext"],variable:"--font-figtree",display:"swap"});
 export const metadata:Metadata={

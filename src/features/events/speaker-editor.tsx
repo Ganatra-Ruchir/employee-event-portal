@@ -111,7 +111,8 @@ export function SpeakerEditor({speakers,onChange}:{speakers:Speaker[];onChange:(
        <div className="se-fields-grid">
          <label className="ep-field">Full name<input required minLength={2} maxLength={100} value={speaker.name} onChange={e=>update(speaker.id,"name",e.target.value)} placeholder="e.g. Priya Raman"/></label>
          <label className="ep-field">Job title<input required maxLength={120} value={speaker.jobTitle} onChange={e=>update(speaker.id,"jobTitle",e.target.value)} placeholder="e.g. Senior Program Lead"/></label>
-         <label className="ep-field">Invitation email (optional)<input type="email" maxLength={254} value={speaker.invitationEmail||""} onChange={e=>update(speaker.id,"invitationEmail",e.target.value)} placeholder="speaker@example.com"/><small>Private. Invitation queued on publish when email integration is enabled. Drafts do not retain this address yet.</small></label>
+         <label className="ep-field">Invitation email (optional)<input type="email" maxLength={254} value={speaker.invitationEmail||""} onChange={e=>update(speaker.id,"invitationEmail",e.target.value)} placeholder="speaker@example.com"/><small>Private: only managers can see it. Drafts keep it safely.</small></label>
+         {speaker.invitationEmail?.trim()&&<label className="ep-check"><input type="checkbox" checked={speaker.sendInvitation!==false} onChange={e=>onChange(speakers.map(s=>s.id===speaker.id?{...s,sendInvitation:e.target.checked}:s))}/> Send invitation email when publishing</label>}
          <label className="ep-field">Talk title<input required maxLength={160} value={speaker.talkTitle} onChange={e=>update(speaker.id,"talkTitle",e.target.value)} placeholder="e.g. Practical digital skills"/></label>
        </div>
        <details className="se-additional" open={!speaker.company.trim()||!speaker.bio.trim()}>

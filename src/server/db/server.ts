@@ -105,8 +105,10 @@ export async function snapshot(current:Person):Promise<PortalData>{
   promotedAt:r.promoted_at?new Date(r.promoted_at).toISOString():null
  }));
  const mappedInvites:Invitation[]=current.role==="platform_admin"?invitations.rows.map(i=>({id:i.id,email:i.email,companyId:i.organization_id,role:"company_admin",code:"",accepted:i.accepted})):[];
+ // Employees see an invited speaker only once that speaker has accepted. Managers see the full line-up.
+ const unconfirmed=new Set(ordinaryEmployee&&events.rows.some(e=>e.payload?.speakers?.length)?(await p.query("SELECT i.event_id,i.speaker_id FROM speaker_invitations i JOIN events e ON e.id=i.event_id WHERE e.organization_id=$1 AND i.response<>'accepted'",[current.companyId])).rows.map(r=>r.event_id+" "+r.speaker_id):[]);
  const joined=new Set(registrations.rows.filter(r=>r.user_id===current.id&&r.status==="going").map(r=>r.event_id));
- return {companies:mappedCompanies,users:visibleUsers,events:await Promise.all(events.rows.map(e=>{const event=(e.legacy_country?{...e.payload,countryCode:e.legacy_country}:e.payload) as PortalEvent;return hydrateEventImages(ordinaryEmployee&&!joined.has(event.id)?{...event,onlineLink:""}:event);})),registrations:mappedRegs,invitations:mappedInvites};
+ return {companies:mappedCompanies,users:visibleUsers,events:await Promise.all(events.rows.map(e=>{const event=(e.legacy_country?{...e.payload,countryCode:e.legacy_country}:{...e.payload}) as PortalEvent;if(unconfirmed.size&&event.speakers)event.speakers=event.speakers.filter(s=>!unconfirmed.has(event.id+" "+s.id));return hydrateEventImages(ordinaryEmployee&&!joined.has(event.id)?{...event,onlineLink:""}:event);})),registrations:mappedRegs,invitations:mappedInvites};
 }
 export async function logAudit(client:{query:(sql:string,args?:unknown[])=>Promise<unknown>},current:Person,action:string,subject?:string,org?:string|null){
  await client.query("INSERT INTO audit_logs(actor_user_id,organization_id,action,subject_id) VALUES($1,$2,$3,$4)",[current.id,org??current.companyId,action,subject||null]);

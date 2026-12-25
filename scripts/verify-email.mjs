@@ -1,0 +1,142 @@
+// End-to-end check of Google connection, invitations, the email worker and Tracking.
+// Uses a stand-in for Google and refuses to run against anything but a disposable local database.
+import assert from "node:assert/strict";
+import http from "node:http";
+import {randomUUID,randomBytes,scryptSync} from "node:crypto";
+import pg from "pg";
+const address=process.env.CI_TEST_DATABASE_URL,target=new URL(address||"http://missing");
+if(process.env.CI!=="true"||!["127.0.0.1","localhost"].includes(target.hostname)||target.pathname!=="/portal_test")throw Error("Only a disposable localhost portal_test database is allowed");
+const base=process.env.CI_BASE_URL||"http://127.0.0.1:3000",fake=new URL(process.env.CI_FAKE_GOOGLE_URL),only=process.env.EMAIL_TEST_RECIPIENT;
+const db=new pg.Client({connectionString:address,ssl:false}),q=async(s,a)=>(await db.query(s,a)).rows;
+let sendMode="ok",tokenMode="ok",delay=0;const mails=[];
+const decode=raw=>{const mime=Buffer.from(raw,"base64url").toString(),parts=mime.split(/--evs-[\w-]+/).map(p=>{const i=p.indexOf("base64\r\n\r\n");return i<0?"":Buffer.from(p.slice(i+10),"base64").toString();});
+ return {mime,to:/^To: (.*)$/m.exec(mime)[1].trim(),text:parts[1],html:parts[2],token:/token=([\w-]{43})/.exec(parts[1])?.[1]};};
+const google=http.createServer((req,res)=>{const chunks=[];req.on("data",c=>chunks.push(c)).on("end",async()=>{
+ const body=Buffer.concat(chunks).toString(),json=(s,b)=>{res.writeHead(s,{"Content-Type":"application/json"});res.end(JSON.stringify(b));};
+ if(req.url==="/token"){
+  const p=new URLSearchParams(body);
+  if(p.get("grant_type")==="authorization_code"){if(!p.get("code_verifier"))return json(400,{error:"invalid_grant"});const claims={iss:"https://accounts.google.com",aud:p.get("client_id"),exp:Date.now()/1000+600,email:"Sender@Example.org",email_verified:true};return json(200,{access_token:"a",refresh_token:"refresh-secret",scope:p.get("code")==="noscope"?"openid email":"openid email https://www.googleapis.com/auth/gmail.send",id_token:"h."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".s"});}
+  return tokenMode==="ok"?json(200,{access_token:"access"}):json(400,{error:"invalid_grant"});
+ }
+ if(req.url==="/revoke")return json(200,{});
+ if(delay)await new Promise(r=>setTimeout(r,delay));
+ if(sendMode==="drop"){mails.push(decode(JSON.parse(body).raw));return req.socket.destroy();}
+ if(sendMode!=="ok")return json(Number(sendMode),{error:{errors:[{reason:"x"}]}});
+ mails.push(decode(JSON.parse(body).raw));json(200,{id:"gmail-"+mails.length});
+});}).listen(Number(fake.port),"127.0.0.1");
+const cookies={};
+async function call(who,path,body,method){const r=await fetch(base+path,{method:method||(body?"POST":"GET"),redirect:"manual",headers:{Origin:base,...(body?{"Content-Type":"application/json"}:{}),...(cookies[who]?{Cookie:"elixir_session="+cookies[who]}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,headers:r.headers,body:await r.json().catch(()=>null)};}
+const until=async(what,test)=>{for(let i=0;i<80;i++){const v=await test();if(v)return v;await new Promise(r=>setTimeout(r,100));}throw Error("Timed out: "+what);};
+const pass=s=>console.log("PASS "+s);
+const org=randomUUID(),other=randomUUID(),pw="Test-only-"+randomBytes(6).toString("hex");
+const hash=()=>{const salt=randomBytes(16).toString("hex");return "scrypt:"+salt+":"+scryptSync(pw,salt,64).toString("hex");};
+const ids={},emails={},states={};
+async function person(key,role,o,level,country,state,email){const id=ids[key]=randomUUID();emails[key]=email||key+"-"+id.slice(0,6)+"@ci.example";await q("INSERT INTO users(id,full_name,email,password_hash,role,organization_id,verified) VALUES($1,$2,$3,$4,$5,$6,true)",[id,"CI "+key,emails[key],hash(),role,o]);
+ let branch=null;if(level==="employee"){branch=randomUUID();await q("INSERT INTO v3_branches VALUES($1,$2,$3,$4,$5)",[branch,o,country,state,"B "+branch.slice(0,5)]);}
+ if(level)await q("INSERT INTO v3_memberships VALUES($1,$2,$3,$4,$5,$6)",[id,o,country,state,branch,level]);}
+const speaker=(id,extra={})=>({id,name:"Asha Rao",jobTitle:"Lead",company:"Acme",talkTitle:"Practical AI",bio:"Speaker",...extra});
+const make=(o,extra={})=>{const s=Date.now()+5*864e5;return {id:randomUUID(),companyId:o,title:"CI <Launch> & talk",summary:"",description:"About",category:"Workshop",format:"in_person",location:"Hall 1",onlineLink:"",startsAt:new Date(s).toISOString(),endsAt:new Date(s+36e5).toISOString(),capacity:20,deadline:"",contactEmail:"organiser@ci.example",status:"published",cancellationReason:"",createdBy:"",...extra};};
+const save=(who,event)=>call(who,"/api/portal",{action:"saveEvent",args:{event}});
+const inv=async e=>(await q("SELECT * FROM speaker_invitations WHERE event_id=$1 ORDER BY created_at",[e]))[0];
+const jobs=e=>q("SELECT * FROM speaker_email_jobs WHERE event_id=$1 ORDER BY created_at",[e]);
+const act=(who,id,action)=>call(who,"/api/speaker-tracking",{id,action});
+const settled=(e,n=1)=>until("jobs settle",async()=>{const j=await jobs(e);return j.length>=n&&j.every(x=>!["queued","sending"].includes(x.status))&&j;});
+const cron=()=>fetch(base+"/api/cron/email-worker",{headers:{Authorization:"Bearer "+process.env.CRON_SECRET}}).then(r=>r.json());
+try{
+ await db.connect();
+ for(const o of [org,other]){await q("INSERT INTO organizations(id,name) VALUES($1,$2)",[o,"CI Org "+o.slice(0,4)]);for(const c of ["IN","NP"]){await q("INSERT INTO v3_countries VALUES($1,$2,$3)",[o,c,c+" land"]);states[o+c]=randomUUID();await q("INSERT INTO v3_states VALUES($1,$2,$3,$4)",[states[o+c],o,c,"State "+c]);}}
+ states.second=randomUUID();await q("INSERT INTO v3_states VALUES($1,$2,'IN','Second')",[states.second,org]);
+ await person("root","platform_admin",null);await person("country","company_admin",org,"country_admin","IN",null);await person("state","employee",org,"state_admin","IN",states[org+"IN"]);await person("state2","employee",org,"state_admin","IN",states.second);
+ await person("employee","employee",org,"employee","IN",states[org+"IN"],only);await person("nepal","company_admin",org,"country_admin","NP",null);await person("rival","company_admin",other,"country_admin","IN",null);
+ for(const who of Object.keys(ids)){const r=await call("",  "/api/portal",{action:"login",args:{email:emails[who],password:pw}});assert.equal(r.status,200,who+" login "+JSON.stringify(r.body)?.slice(0,200));cookies[who]=/elixir_session=([^;]+)/.exec(r.headers.get("set-cookie"))[1];}
+ pass("all roles sign in with email and password");
+
+ // Google connection
+ for(const who of ["country","state","employee",""])for(const p of ["connect","status"])assert.equal((await call(who,"/api/auth/google/"+p)).status,403);
+ assert.equal((await call("country","/api/auth/google/disconnect",{})).status,403);assert.equal((await call("country","/api/auth/google/test",{})).status,403);
+ async function connect(code="good",tamper=false){const r=await call("root","/api/auth/google/connect"),to=new URL(r.headers.get("location")),jar=/google_mail_oauth=([^;]+)/.exec(r.headers.get("set-cookie"))[1];assert.equal(to.searchParams.get("scope"),"openid email https://www.googleapis.com/auth/gmail.send");
+  const back=await fetch(base+"/api/auth/google/callback?code="+code+"&state="+(tamper?"wrong":to.searchParams.get("state")),{redirect:"manual",headers:{Cookie:"elixir_session="+cookies.root+"; google_mail_oauth="+jar}});return new URL(back.headers.get("location")).searchParams.get("google");}
+ assert.equal((await call("root","/api/auth/google/status")).body.connected,false);
+ assert.equal(await connect("good",true),"invalid_state");assert.equal(await connect("noscope"),"permission_missing");assert.equal(await connect(),"connected");
+ let status=(await call("root","/api/auth/google/status")).body;assert.equal(status.email,"sender@example.org");assert(!JSON.stringify(status).includes("refresh"));
+ assert(!(await q("SELECT encrypted_refresh_token t FROM google_mail_connection"))[0].t.includes("refresh-secret"));
+ pass("Google connect, forged state, missing permission, verified address and encrypted token");
+ const test=await call("root","/api/auth/google/test",{});assert.equal(test.status,200,JSON.stringify(test.body));assert.equal(mails.at(-1).to,only);pass("test email");
+
+ // Draft keeps the address privately, publish sends once
+ const event=make(org,{status:"draft",speakers:[speaker("sp1",{invitationEmail:only.toUpperCase()})]});
+ assert.equal((await save("country",event)).status,200);assert.equal((await jobs(event.id)).length,0);
+ assert(!JSON.stringify((await q("SELECT payload FROM events WHERE id=$1",[event.id]))[0]).toLowerCase().includes(only));
+ assert.deepEqual((await call("country","/api/speaker-invitations?eventId="+event.id)).body.rows,[{speakerId:"sp1",email:only,send:true}]);
+ for(const who of ["nepal","rival","state"])assert.deepEqual((await call(who,"/api/speaker-invitations?eventId="+event.id)).body.rows,[]);
+ assert.equal((await call("employee","/api/speaker-invitations?eventId="+event.id)).status,403);
+ pass("draft keeps the address, only its managers can read it");
+ const before=mails.length;delay=1500;event.status="published";event.speakers=[speaker("sp1")];const t=Date.now();assert.equal((await save("country",event)).status,200);const took=Date.now()-t;delay=0;assert(took<1400,"publishing waited for Gmail: "+took+"ms");
+ let j=await settled(event.id);assert.deepEqual(j.map(x=>x.status),["sent"]);assert.equal(mails.length,before+1);
+ const mail=mails.at(-1);for(const x of ["Asha Rao","Hall 1","Practical AI","organiser@ci.example","India time","choice=accepted","choice=declined","choice=discussion"])assert(mail.html.includes(x)&&mail.text.includes(x),x);
+ assert(mail.html.includes("CI &lt;Launch&gt; &amp; talk"));assert(/^Reply-To: organiser@ci.example/m.test(mail.mime));
+ await save("country",event);await Promise.all([save("country",event),save("country",event),cron(),cron()]);assert.equal((await jobs(event.id)).length,1);assert.equal(mails.length,before+1);
+ pass("publish queues one email in "+took+"ms, repeated saves send no duplicates");
+ const seen=async who=>JSON.stringify((await call(who,"/api/portal")).body.data.events.find(e=>e.id===event.id));
+ assert(!(await seen("employee")).includes("Asha Rao"));for(const who of ["employee","country","root"])assert(!(await seen(who)).toLowerCase().includes(only));
+ pass("address never appears in event data; employees don't see unconfirmed speakers");
+
+ // Tracking boundaries
+ const id=(await inv(event.id)).id,list=async who=>(await call(who,"/api/speaker-tracking")).body.rows.map(r=>r.id);
+ assert((await list("root")).includes(id)&&(await list("country")).includes(id));for(const who of ["nepal","rival","state"])assert(!(await list(who)).includes(id));
+ assert.equal((await call("employee","/api/speaker-tracking")).status,403);assert.equal((await call("","/api/speaker-tracking")).status,401);
+ for(const who of ["nepal","rival","state"]){for(const a of ["resend","revoke"])assert.equal((await act(who,id,a)).status,404);assert.equal((await call(who,"/api/speaker-tracking/"+id)).status,404);}
+ assert.equal((await fetch(base+"/api/speaker-tracking",{method:"POST",headers:{Origin:"https://evil.example","Content-Type":"application/json",Cookie:"elixir_session="+cookies.root},body:JSON.stringify({id,action:"revoke"})})).status,403);
+ pass("other countries, companies, states and employees can't see or act");
+
+ // Answering
+ const answer=(token,response)=>call("","/api/speaker-response",{token,...(response?{response}:{})});
+ assert.equal((await answer(mail.token)).body.invitation.topic,"Practical AI");await answer(mail.token);assert.equal((await inv(event.id)).response,"pending");
+ assert.equal((await act("country",id,"resend")).status,409);await q("UPDATE speaker_email_jobs SET created_at=created_at-interval '2 minutes' WHERE event_id=$1",[event.id]);
+ const twice=await Promise.all([act("country",id,"resend"),act("country",id,"resend")]);assert.equal(twice.filter(r=>r.body.ok).length,1,JSON.stringify(twice.map(r=>r.body)));assert.equal(mails.length,before+2);
+ assert.equal((await answer(mail.token,"accepted")).status,410);const fresh=mails.at(-1).token;
+ const both=await Promise.all([answer(fresh,"accepted"),answer(fresh,"declined")]);assert.equal(both.filter(r=>r.status===200).length,1);const got=(await inv(event.id)).response;assert(["accepted","declined"].includes(got));assert.equal((await answer(fresh,"accepted")).status,410);
+ await q("UPDATE speaker_invitations SET response='accepted' WHERE id=$1",[id]);assert((await seen("employee")).includes("Asha Rao"));
+ const h=(await call("country","/api/speaker-tracking/"+id)).body.rows.map(r=>r.action);for(const a of ["queued","sent","page_opened","resend_requested","answered"])assert(h.includes(a),a);
+ pass("opening doesn't answer, links are single-use, resend replaces the link, history is complete");
+
+ // Manual sending
+ const manual=make(org,{speakers:[speaker("m1",{invitationEmail:only,sendInvitation:false})],stateId:states[org+"IN"]});assert.equal((await save("state",manual)).status,200);await cron();assert.equal((await jobs(manual.id)).length,0);
+ const mid=(await inv(manual.id)).id;const n=mails.length;const m2=await Promise.all([act("state",mid,"send"),act("state",mid,"send"),act("country",mid,"send")]);assert(m2.some(r=>r.body.ok));await settled(manual.id);assert.equal(mails.length,n+1);assert.equal((await act("state",mid,"send")).status,409);
+ assert(!(await list("state2")).includes(mid));pass("manual send works once, even when clicked together");
+
+ // Changes and cancellation
+ await q("INSERT INTO registrations(id,event_id,user_id,status) VALUES($1,$2,$3,'going')",[randomUUID(),event.id,ids.employee]);
+ await q("DELETE FROM google_mail_connection");const n2=mails.length;
+ await save("country",{...event,location:"Hall 2"});await save("country",{...event,location:"Hall 3"});let up=(await jobs(event.id)).filter(x=>x.kind==="event_update");assert.deepEqual(up.map(x=>x.status).sort(),["queued","superseded"]);
+ await connect();await settled(event.id);assert.equal(mails.length,n2+1);assert(mails.at(-1).text.includes("Hall 3")&&!mails.at(-1).text.includes("Hall 2"));
+ await save("country",{...event,location:"Hall 3",description:"Only text changed"});assert.equal((await jobs(event.id)).filter(x=>x.kind==="event_update").length,2);
+ assert.equal((await call("country","/api/portal",{action:"cancelEvent",args:{eventId:event.id,reason:"Rain"}})).status,200);await settled(event.id);const c=(await jobs(event.id)).filter(x=>x.kind==="cancellation");assert.equal(c.length,1);assert.equal(c[0].status,"sent");assert(mails.at(-1).text.includes("Rain"));
+ pass("only the latest change is emailed, one email per person, cancellation is sent");
+ const manualLink=mails.find(x=>x.text.includes("CI <Launch>")&&x.token&&x.mime.includes("m"))&&mails.filter(x=>x.token).at(-1).token;
+ assert.equal((await act("state",mid,"revoke")).body.ok,true);await settled(manual.id);assert.equal((await answer(manualLink,"accepted")).status,410);assert(mails.at(-1).text.includes("withdrawn"));assert.equal((await act("state",mid,"resend")).status,409);
+ pass("revoking kills the link and tells the speaker");
+
+ // Failures
+ const one=async(extra={})=>{const e=make(org,{speakers:[speaker("f1",{invitationEmail:only,...extra})]});assert.equal((await save("country",e)).status,200);return e;};
+ const blocked=await one({invitationEmail:"stranger@example.net"});assert.equal((await settled(blocked.id))[0].status,"failed");assert(!mails.some(x=>x.to==="stranger@example.net"));pass("test mode blocks everyone except the approved address");
+ const used=async()=>(await q("SELECT used FROM email_daily_usage"))[0].used;let u=await used();
+ sendMode="429";const temp=await one();let tj=await until("retry",async()=>(await jobs(temp.id)).find(x=>x.status==="queued"&&x.attempts===1));assert(new Date(tj.available_at)>Date.now()+6e4);await until("refund",async()=>await used()===u);
+ sendMode="ok";await cron();assert.equal((await jobs(temp.id))[0].status,"queued");await q("UPDATE speaker_email_jobs SET available_at=now() WHERE id=$1",[tj.id]);await cron();assert.equal((await jobs(temp.id))[0].status,"sent");pass("temporary failure backs off, refunds the quota, then sends");
+ sendMode="400";const bad=await one();assert.equal((await settled(bad.id))[0].status,"failed");sendMode="ok";assert.equal((await act("country",(await inv(bad.id)).id,"retry")).body.ok,true);assert.equal((await jobs(bad.id))[0].status,"sent");pass("refused email fails, retry sends it");
+ sendMode="drop";const lost=await one();assert.equal((await settled(lost.id))[0].status,"uncertain");sendMode="ok";const n3=mails.length;await cron();assert.equal(mails.length,n3);assert.equal((await act("country",(await inv(lost.id)).id,"retry")).status,409);pass("unknown outcome is recorded and never retried automatically");
+ tokenMode="revoked";const auth=await one();await until("reconnect flag",async()=>(await call("root","/api/auth/google/status")).body.needsReconnect);assert.equal((await jobs(auth.id))[0].status,"queued");assert.equal((await act("country",(await inv(auth.id)).id,"send")).status,409);
+ tokenMode="ok";assert.equal(await connect(),"connected");await settled(auth.id);assert.equal((await jobs(auth.id))[0].status,"sent");assert.equal((await call("root","/api/auth/google/status")).body.needsReconnect,false);pass("lost Google access keeps emails waiting, reconnecting sends them");
+ const crash=await one();await settled(crash.id);await q("UPDATE speaker_email_jobs SET status='sending',locked_at=now()-interval '9 minutes',send_started_at=NULL WHERE event_id=$1",[crash.id]);const n4=mails.length;await cron();assert.equal((await jobs(crash.id))[0].status,"sent");assert.equal(mails.length,n4+1);
+ await q("UPDATE speaker_email_jobs SET status='sending',locked_at=now()-interval '9 minutes',send_started_at=now()-interval '9 minutes' WHERE event_id=$1",[crash.id]);await cron();assert.equal((await jobs(crash.id))[0].status,"uncertain");assert.equal(mails.length,n4+1);pass("interrupted worker resumes only when Gmail was never called");
+
+ // Daily limit with several workers at once
+ await q("UPDATE email_daily_usage SET used=97");const many=make(org,{speakers:Array.from({length:8},(_,i)=>speaker("q"+i,{invitationEmail:only}))});const n5=mails.length;delay=60;await save("country",many);await Promise.all([cron(),cron(),cron(),cron()]);
+ await until("limit",async()=>await used()===100&&!(await jobs(many.id)).some(x=>x.status==="sending"));delay=0;assert.equal(mails.length,n5+3);assert.equal((await jobs(many.id)).filter(x=>x.status==="queued").length,5);
+ await q("UPDATE email_daily_usage SET day=day-1");await cron();await until("next day",async()=>(await jobs(many.id)).every(x=>x.status==="sent"));assert.equal(mails.length,n5+8);pass("4 workers together stop at exactly 100, the rest go out next day");
+ assert.equal((await fetch(base+"/api/cron/email-worker")).status,401);assert.equal((await fetch(base+"/api/cron/email-worker",{headers:{Authorization:"Bearer wrong"}})).status,401);
+ const totals=(await call("country","/api/speaker-tracking")).body;assert.equal(totals.totals.total,totals.rows.length);
+ assert.equal((await call("root","/api/auth/google/disconnect",{})).status,200);assert.equal((await q("SELECT 1 FROM google_mail_connection")).length,0);pass("worker needs its secret, disconnect removes the saved access");
+ console.log("ALL EMAIL CHECKS PASSED");
+}catch(e){console.error("FAILED",e.stack?.split("\n").slice(0,6).join("\n"));process.exitCode=1;}
+finally{google.close();google.closeAllConnections();await db.end();}

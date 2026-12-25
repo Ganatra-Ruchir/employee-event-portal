@@ -14,6 +14,8 @@ import {handleRegistrationsAction} from "@/server/portal/actions/registrations";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
+// Emails queued by a save are sent after the reply, within this limit.
+export const maxDuration=60;
 const handlers=[handleProfileAction,handleCompaniesAction,handleAccountsAction,handleInvitationsAction,handleApprovalsAction,handleEventsAction,handleRegistrationsAction];
 export async function GET(req:NextRequest){
  if(!databaseEnabled())return ok({enabled:false});

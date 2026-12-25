@@ -9,7 +9,7 @@ export type Company = { id:string; name:string; domains:string[]; status:Company
 export type Person = { id:string; fullName:string; email:string; department:string; role:Role; companyId:string|null; status:CompanyStatus; verified:boolean; pendingManager?:boolean; pendingCountry?:string; requestExpiresAt?:string; password:string; mustChangePassword?:boolean; temporaryPasswordExpiresAt?:string; temporaryPasswordConsumedAt?:string; employeeNumber?:string; showInAttendeeLists?:boolean; jobTitle?:string; phone?:string; avatarUrl?:string };
 export type Speaker = {
  id:string; name:string; jobTitle:string; company:string; talkTitle:string;
- bio:string; invitationEmail?:string; agendaSlot?:string; linkedIn?:string; github?:string; website?:string;
+ bio:string; invitationEmail?:string; sendInvitation?:boolean; agendaSlot?:string; linkedIn?:string; github?:string; website?:string;
  photoDataUrl?:string; photoAlt?:string; photoStorageKey?:string; photoAspectRatio?:number;
 };
 export function validateSpeakers(speakers:Speaker[]):string|null {

@@ -1,5 +1,5 @@
 "use client";
-import {useRef, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import Image from "next/image";
 import {ArrowLeft} from "lucide-react";
 import {activeRegistrations, validateEvent, scheduleIssue, MAX_DESCRIPTION, CATEGORIES, toInput} from "@/lib/portal-model";
@@ -11,13 +11,27 @@ import {AdditionalFeatures} from "@/features/speakers/additional-features";
 import {emailOk} from "@/lib/people/location-validation";
 
 export function EventEditor({event,data,now,onSave,onBack}:{event:PortalEvent;data:PortalData;now:number;onSave:(event:PortalEvent)=>Promise<string|null>;onBack:()=>void}){
-  const [form,setForm]=useState<PortalEvent>({...event});
+  const [form,setForm]=useState<PortalEvent>({...event}),[saved,setSaved]=useState<PortalEvent>(event),[inviteNote,setInviteNote]=useState("");
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[uploading,setUploading]=useState(false);
   const [advanced,setAdvanced]=useState(!event.contactEmail),errorRef=useRef<HTMLDivElement>(null);
   const confirm=useConfirm(),isNew=!data.events.some(e=>e.id===event.id);
   const published=!isNew&&event.status==="published",started=published&&Date.parse(event.startsAt)<=now;
-  const dirty=JSON.stringify(form)!==JSON.stringify(event),booked=activeRegistrations(event.id,data).length;
+  const dirty=JSON.stringify(form)!==JSON.stringify(saved),booked=activeRegistrations(event.id,data).length;
   const update=<K extends keyof PortalEvent>(key:K,value:PortalEvent[K])=>setForm(old=>({...old,[key]:value}));
+  // Speaker emails are kept apart from the event, so load them separately for managers.
+  const loadInvites=!isNew&&Boolean(event.speakers?.length),eventId=event.id;
+  useEffect(()=>{
+   if(!loadInvites)return;
+   const stop=new AbortController();
+   fetch("/api/speaker-invitations?eventId="+encodeURIComponent(eventId),{cache:"no-store",signal:stop.signal}).then(async r=>{
+    if(r.status===503)return;
+    if(!r.ok)throw Error();
+    const {rows}=await r.json() as {rows:{speakerId:string;email:string;send:boolean}[]};
+    const add=(e:PortalEvent):PortalEvent=>({...e,speakers:e.speakers?.map(s=>{const row=rows.find(x=>x.speakerId===s.id);return row&&s.invitationEmail===undefined?{...s,invitationEmail:row.email,sendInvitation:row.send}:s;})});
+    setForm(add);setSaved(add);
+   }).catch(()=>{if(!stop.signal.aborted)setInviteNote("Saved speaker email addresses could not be loaded. They are kept as they are unless you type a new one.");});
+   return ()=>stop.abort();
+  },[loadInvites,eventId]);
   const fail=(message:string)=>{setError(message);requestAnimationFrame(()=>errorRef.current?.focus());};
   async function leave(){if(busy||uploading)return;if(dirty&&!(await confirm({title:"Discard unsaved changes?",message:"Your event changes have not been saved.",confirmLabel:"Discard changes",danger:true})).confirmed)return;onBack();}
   const [nowInput]=useState(()=>toInput(new Date(Date.now()+60_000).toISOString()));
@@ -75,6 +89,7 @@ export function EventEditor({event,data,now,onSave,onBack}:{event:PortalEvent;da
        <FormRow label="Organiser email"><input type="email" value={form.contactEmail} maxLength={254} onChange={e=>update("contactEmail",e.target.value)}/></FormRow>
        <FormRow label="Event banner (up to 5 MB)"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void uploadBanner(e.target.files?.[0])}/></FormRow>
       </div>{form.bannerDataUrl&&<div className="evs-event-banner"><Image src={form.bannerDataUrl} width={280} height={158} unoptimized alt="Event banner preview"/><Action kind="secondary" onClick={()=>update("bannerDataUrl","")}>Remove banner</Action></div>}</div>
+     {inviteNote&&<p className="ep-hint" role="status">{inviteNote}</p>}
      <AdditionalFeatures speakers={form.speakers||[]} onChange={speakers=>update("speakers",speakers)}/>
      </details>
     </fieldset>

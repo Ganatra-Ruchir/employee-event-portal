@@ -1,5 +1,8 @@
 /** Creating, editing, repeating and cancelling events. */
-import {queueSpeakerInvitations,parseSpeakerRecipients} from "@/server/modules/speakers/queue";
+import {after} from "next/server";
+import {InvitationError,eventRevision,parseSpeakerInvites,queueEventNotices,syncSpeakerInvitations} from "@/server/modules/speakers/queue";
+import type {SpeakerInvite} from "@/server/modules/speakers/queue";
+import {runEmailWorkerQuietly} from "@/server/workers/email-worker";
 import {randomUUID} from "node:crypto";
 import {makeRecurringDrafts} from "@/lib/events/recurring-events";
 import {sqlPool, makeToken, logAudit} from "@/server/db/server";
@@ -53,9 +56,9 @@ export async function handleEventsAction({action,args,user}:ActionContext){
    const speakers:Speaker[]|undefined=Array.isArray(e.speakers)?e.speakers.map(s=>({id:/^[A-Za-z0-9_-]{1,120}$/.test(String(s.id??""))?String(s.id):randomUUID(),photoAlt:text(s.photoAlt,200)||undefined,photoDataUrl:typeof s.photoDataUrl==="string"?s.photoDataUrl:undefined,
     photoAspectRatio:typeof s.photoAspectRatio==="number"&&s.photoAspectRatio>0&&s.photoAspectRatio<20?s.photoAspectRatio:undefined,name:text(s.name,120),jobTitle:text(s.jobTitle,120),company:text(s.company,120),
     talkTitle:text(s.talkTitle,200),bio:text(s.bio,2000),agendaSlot:text(s.agendaSlot,120),linkedIn:text(s.linkedIn,300),github:text(s.github,300),website:text(s.website,300)})):undefined;
-   let recipients:ReturnType<typeof parseSpeakerRecipients>;
-   try{recipients=parseSpeakerRecipients(e.speakers||[]);}catch{return error("Invalid speaker invitation email or duplicate speaker ID");}
-   if(recipients.length&&e.status==="published"&&process.env.SPEAKER_INVITATIONS_ENABLED!=="true")return error("Speaker email integration is not enabled. Remove the invitation email or save a draft.");
+   // Addresses go to a private table, never into the event itself.
+   let invites:SpeakerInvite[];
+   try{invites=parseSpeakerInvites(e.speakers||[],speakers||[]);}catch(x){if(x instanceof InvitationError)return error(x.message);throw x;}
    // Copy only known fields: anything else a client sends is dropped, never stored.
    const event:PortalEvent={id:e.id.trim(),companyId:e.companyId.trim(),status:e.status,summary:text(e.summary,500),description:typeof e.description==="string"?e.description.trim():"",
     category:e.category,format:e.format,startsAt:e.startsAt,endsAt:e.endsAt,deadline:e.deadline,capacity:e.capacity,primarySdg:e.primarySdg,waitlistEnabled:e.waitlistEnabled,
@@ -110,10 +113,15 @@ export async function handleEventsAction({action,args,user}:ActionContext){
       await client.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,waitlist_enabled,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)",
        [event.id,user.companyId,user.id,event.title,event.status,event.startsAt,event.endsAt,cap,event.waitlistEnabled!==false,payload]);
     }
-    if(event.status==="published"&&recipients.length)await queueSpeakerInvitations(client,event.id,recipients);
+    const before=present.rows[0],future=starts>new Date();
+    if(event.status!=="cancelled")await syncSpeakerInvitations(client,event.id,event.status==="published"&&future,invites,user.id);
+    if(before?.status==="published"&&event.status==="cancelled"&&future)await queueEventNotices(client,event.id,"cancellation",null,user.id);
+    else if(before?.status==="published"&&event.status==="published"&&future&&eventRevision(before.payload)!==eventRevision(sanitized))await queueEventNotices(client,event.id,"event_update",eventRevision(sanitized),user.id);
     await logAudit(client,user,"event.save",event.id);
     await client.query("COMMIT");
-   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+   }catch(e){await client.query("ROLLBACK");if(e instanceof InvitationError)return error(e.message,409);throw e;}finally{client.release();}
+   // Emails go out after the reply, so saving never waits for Gmail.
+   after(runEmailWorkerQuietly);
    return getSnapshot(user);
   }
   if(action==="cancelEvent"){
@@ -131,15 +139,22 @@ export async function handleEventsAction({action,args,user}:ActionContext){
     const credits=await pool.query("SELECT 1 FROM v3_contributions WHERE event_id=$1 LIMIT 1",[id]);
     if(credits.rowCount)return error("Completed events with verified contributions cannot be cancelled.",409);
    }
-   const changed=await pool.query(
+   const client=await pool.connect();
+   try{
+   await client.query("BEGIN");
+   const changed=await client.query(
     // Merge into the current row so an edit saved at the same moment isn't overwritten.
     "UPDATE events SET status='cancelled',payload=payload||jsonb_build_object('status','cancelled','cancellationReason',$1::text),updated_at=now() WHERE id=$2 AND organization_id=$3 AND status<>'cancelled' AND "+
     "(($4::bool=true AND ($5::text IS NULL OR payload->>'countryCode'=$5 OR (payload->>'countryCode' IS NULL AND "+
     "(created_by=$6 OR payload->>'stateId' IN (SELECT id FROM v3_states WHERE organization_id=$3 AND country_code=$5))))) OR "+
-    "($4::bool=false AND payload->>'stateId'=$7 AND (payload->>'countryCode' IS NULL OR payload->>'countryCode'=$5))) RETURNING id",
+    "($4::bool=false AND payload->>'stateId'=$7 AND (payload->>'countryCode' IS NULL OR payload->>'countryCode'=$5))) RETURNING id,starts_at",
     [text(args.reason,500),id,user.companyId,companyAdmin,editorCountry,user.id,assignedState]);
-   if(!changed.rowCount)return denied();
-   await logAudit(pool,user,"event.cancel",id);
+   if(!changed.rowCount){await client.query("ROLLBACK");return denied();}
+   await logAudit(client,user,"event.cancel",id);
+   if(found.rows[0].payload?.status==="published"&&new Date(changed.rows[0].starts_at)>new Date())await queueEventNotices(client,id,"cancellation",null,user.id);
+   await client.query("COMMIT");
+   }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
+   after(runEmailWorkerQuietly);
    return getSnapshot(user);
   }
   return null;

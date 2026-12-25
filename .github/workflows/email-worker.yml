@@ -1,0 +1,19 @@
+# Retries and leftover emails. Vercel's free plan runs its own schedule only once a day.
+# Runs from the main branch, after PORTAL_URL (variable) and CRON_SECRET (secret) are set in GitHub.
+name: Send waiting emails
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency: email-worker
+jobs:
+  run:
+    if: vars.PORTAL_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: curl -fsS --max-time 70 -H "Authorization: Bearer $CRON_SECRET" "$PORTAL_URL/api/cron/email-worker"
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PORTAL_URL: ${{ vars.PORTAL_URL }}

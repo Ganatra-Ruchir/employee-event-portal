@@ -6,7 +6,7 @@ const address=process.env.CI_TEST_DATABASE_URL;
 if(process.env.CI!=="true"||!address)throw Error("CI database required");
 const target=new URL(address);
 if(!["127.0.0.1","localhost","::1"].includes(target.hostname)||target.pathname!=="/portal_test")throw Error("Only disposable localhost portal_test DB is allowed");
-const base="http://127.0.0.1:3000",db=new pg.Client({connectionString:address,ssl:false});
+const base=process.env.CI_BASE_URL||"http://127.0.0.1:3000",db=new pg.Client({connectionString:address,ssl:false});
 const uuid=()=>randomUUID(),org=uuid(),root=uuid(),manager=uuid(),employee=uuid(),extra="EMP-"+uuid().toUpperCase(),event=uuid(),state=uuid(),branch=uuid();
 const tokenRoot=uuid(),tokenManager=uuid();
 async function api(path,init={}){const r=await fetch(base+path,init),j=await r.json();return {status:r.status,body:j};}
