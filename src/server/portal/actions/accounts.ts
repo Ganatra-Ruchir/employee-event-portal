@@ -128,7 +128,7 @@ export async function handleAccountsAction({action,args,user}:ActionContext){
     const state=stateResult?stateResult.value:null;
     if(branch&&!(await client.query("SELECT 1 FROM v3_branches WHERE id=$1 AND state_id=$2 AND organization_id=$3",[branch,state,org])).rowCount){await client.query("ROLLBACK");return error("Invalid branch",403);}
     const created=await client.query("INSERT INTO users(id,full_name,email,password_hash,department,role,organization_id,verified,status,must_change_password,v3_temporary_password_expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,true,'active',true,now()+interval '24 hours') ON CONFLICT(email) DO NOTHING RETURNING id",[id,name,email,hash,level==="country_admin"?"Management":text(args.department,100),level==="country_admin"?"company_admin":"employee",org]);
-    if(!created.rowCount){await client.query("ROLLBACK");return error("Account or pending request already exists. Review it in Accounts.",409);}
+    if(!created.rowCount){await client.query("ROLLBACK");return error("Account or pending request already exists. Review it in Companies.",409);}
     await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,state_id,branch_id,level) VALUES($1,$2,$3,$4,$5,$6)",[id,org,country,state,branch,level]);
     await client.query("UPDATE invitations SET accepted=true WHERE email=$1 AND organization_id=$2 AND NOT accepted",[email,org]);
     await logAudit(client,user,"account.provisioned",id,org);

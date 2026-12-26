@@ -16,9 +16,10 @@ export default function AccountProvision({kind,companies,onClose,onCreate}:{kind
  const countries=(geo?.countries||[]).filter(c=>c.organization_id===company?.id),countryCode=countries.length===1?countries[0].code:countries.some(c=>c.code===countryChoice)?countryChoice:"";
  const states=(geo?.states||[]).filter(s=>s.organization_id===company?.id&&s.country_code===countryCode),stateId=states.some(s=>s.id===stateChoice)?stateChoice:"";
  const unknownDomain=domain.includes(".")&&!company;
+ const companyName=companies.length===1?companies[0].name:null;
  async function submit(e:React.FormEvent){
   e.preventDefault();if(busy)return;
-  if(!company){setError("Use a work email of a registered company.");return;}
+  if(!company){setError(companyName?"Use an approved work email for "+companyName+".":"Use a work email of a registered company.");return;}
   setBusy(true);setError("");
   try{const issue=await onCreate({level:kind,companyId:company.id,countryCode,stateId:manager?"":stateId,name,email,department,password});if(issue)setError(issue);}
   catch{setError("Unable to create the account. Check the list before trying again.");}finally{setBusy(false);}
@@ -27,7 +28,7 @@ export default function AccountProvision({kind,companies,onClose,onCreate}:{kind
   <h2 id="provision-title">Add {label}</h2>
   <p>{manager?"Managers run events, mark attendance and add employees for their company.":"Employees can join events and see their own volunteering."}</p>
   <label>Full name<input required minLength={2} maxLength={100} autoComplete="off" value={name} onChange={e=>setName(e.target.value)}/></label>
-  <label>Work email<input required type="email" maxLength={254} autoComplete="off" value={email} onChange={e=>{setEmail(e.target.value);setError("");}} placeholder="name@company.com" aria-describedby="provision-company"/><small id="provision-company">{company?"Company: "+company.name:unknownDomain?"No active company uses "+domain+". Add the company first.":"The company is found from the email."}</small></label>
+  <label>Work email<input required type="email" maxLength={254} autoComplete="off" value={email} onChange={e=>{setEmail(e.target.value);setError("");}} placeholder="name@company.com" aria-describedby="provision-company"/><small id="provision-company">{company?"Company: "+company.name:unknownDomain?companyName?domain+" is not an approved domain for "+companyName+".":"No active company uses "+domain+".":companyName?"Company: "+companyName:"The company is found from the email."}</small></label>
   <TemporaryPasswordField value={password} onChange={setPassword} disabled={busy}/>
   {countries.length>1&&<label>Country<select required value={countryCode} onChange={e=>{setCountry(e.target.value);setState("");}}><option value="">Select country</option>{countries.map(c=><option key={c.code} value={c.code}>{c.name}</option>)}</select></label>}
   {!manager&&states.length>1&&<label>State<select required value={stateId} onChange={e=>setState(e.target.value)}><option value="">Select state</option>{states.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}

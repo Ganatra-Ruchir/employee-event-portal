@@ -7,7 +7,7 @@ import {Action, FormRow} from "@/components/ui/form-controls";
 import {WorkspaceHeading} from "@/features/dashboards/admin-workspace";
 
 const parseDomains=(s:string)=>[...new Set(s.split(/[,\s]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
-export function CompanyEditor({company,data,onSave,onBack}:{company?:Company;data:PortalData;onSave:(company:Company)=>void;onBack:()=>void}){
+export function CompanyEditor({company,data,onSave,onBack,embedded=false}:{company?:Company;data:PortalData;onSave:(company:Company)=>void;onBack:()=>void;embedded?:boolean}){
   const [name,setName]=useState(company?.name||"");
   const [domains,setDomains]=useState((company?.domains||[]).join(", "));
   const [error,setError]=useState("");
@@ -21,8 +21,8 @@ export function CompanyEditor({company,data,onSave,onBack}:{company?:Company;dat
     if(conflict){setError("A domain is already assigned to another company.");return;}
     onSave({id:company?.id||makeId("company"),name:name.trim(),domains:ds,status:company?.status||"active",createdAt:company?.createdAt||new Date().toISOString()});
   }
-  return <><button className="ep-back" onClick={onBack}><ArrowLeft size={16}/> Back to organizations</button>
-    <WorkspaceHeading eyebrow="PARTNER MANAGEMENT" title={company?"Edit organization":"Add organization"} description="Manage the partner identity and its approved work email domains."/>
+  return <>{!embedded&&<><button className="ep-back" onClick={onBack}><ArrowLeft size={16}/> Back to organizations</button>
+    <WorkspaceHeading eyebrow="PARTNER MANAGEMENT" title={company?"Edit organization":"Add organization"} description="Manage the partner identity and its approved work email domains."/></>}
     <form onSubmit={submit} className="ep-panel ep-form aw-organization-editor">
       <span className="ed-eyebrow">ORGANIZATION INFORMATION</span>
       <h2>Company details</h2>

@@ -30,7 +30,7 @@ try{
     const navigationStart=Date.now();
     await page.goto(base+"/"+route);
     await page.locator(".ep-shell .ep-main").waitFor();
-    const expectedView=route==="overview"?"home":route==="accounts"?"users":route;
+    const expectedView=route==="overview"?"home":route==="accounts"?"companies":route;
     if(route==="profile"){await page.locator(".cc-profile-details").waitFor();}else{await page.locator(`.ep-top-navigation button.ep-nav-link[data-view="${expectedView}"][aria-current="page"]`).waitFor();}
     // A dynamically loaded workspace can activate its sidebar before its content is ready.
     // Wait for actual page content, so screenshots and latency describe usable screens.
@@ -102,6 +102,25 @@ try{
      assert.equal(await page.getByRole("button",{name:/Add speaker/i}).count(),0,label+": legacy speaker control returned");
      await page.locator(".ep-back").click();
      await page.locator('.ep-top-navigation button[data-view="events"][aria-current="page"]').waitFor();
+    }
+    if(route==="accounts"){
+     assert.equal(new URL(page.url()).pathname,"/companies",label+": legacy Accounts URL did not redirect");
+     assert.equal(await page.locator('.ep-top-navigation [data-view="users"]').count(),0,label+": duplicate Accounts nav remains");
+    }
+    if(route==="companies"){
+     await page.locator(".md-company").first().waitFor();
+     const companyCard=page.locator(".md-company").first(),companyName=await companyCard.locator(":scope > strong").textContent();
+     await companyCard.click();await page.locator(".md-account-list").waitFor();
+     assert.ok(await page.locator(".md-account-company").count()>0,label+": company accounts missing");
+     assert.ok(await page.locator(".md-account-company").evaluateAll((rows,name)=>rows.every(r=>r.textContent.trim()===name),companyName),label+": account from another company shown");
+     const accountURL=page.url();await page.reload();await page.locator(".md-account-list").waitFor();assert.equal(page.url(),accountURL);
+     await page.getByRole("button",{name:"Edit company",exact:true}).click();await page.locator(".aw-organization-editor").waitFor();
+     assert.equal(await page.locator(".aw-organization-editor").getByLabel("Company name").inputValue(),companyName);
+     await page.getByRole("button",{name:/^Accounts \(/}).click();await page.locator(".md-account-list").waitFor();
+     await page.getByRole("button",{name:"Back to companies",exact:true}).click();await page.locator(".md-company").first().waitFor();
+     await page.getByRole("button",{name:/Platform & unassigned accounts/}).click();await page.locator(".md-account-list").waitFor();
+     assert.ok(await page.getByText("Protected",{exact:true}).count()>0,label+": platform administrator missing");
+     await page.getByRole("button",{name:"Back to companies",exact:true}).click();await page.locator(".md-company").first().waitFor();
     }
     if(route==="events"&&viewport.width===1440){
      const search=page.getByRole("searchbox",{name:"Search events",exact:true});

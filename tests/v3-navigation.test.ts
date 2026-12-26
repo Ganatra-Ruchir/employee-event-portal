@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {navigationForLevel,mayProvisionEmployees} from "../src/lib/access/v3-navigation";
-test("root has organization controls but no direct employee creation",()=>{
+test("root has one company and account management destination",()=>{
  const nav=navigationForLevel("root");
- assert.deepEqual(nav.daily,["home","events","calendar","tracking","users"]);
- assert(nav.settings.includes("companies")&&nav.settings.includes("hierarchy"));
+ assert.deepEqual(nav.daily,["home","events","calendar","tracking","companies"]);
+ assert(!nav.settings.includes("companies")&&nav.settings.includes("hierarchy"));
  assert.equal(mayProvisionEmployees("root"),false);
 });
 test("country/company admin has hierarchy, people and attendance",()=>{

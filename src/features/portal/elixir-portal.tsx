@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PublicLanding from "@/features/landing/public-landing";
 
+import {accountsForCompany,otherAccounts} from "@/lib/access/company-accounts";
 import {previewActor} from "@/lib/demo/v3-preview";
 import {navigationForLevel} from "@/lib/access/v3-navigation";
-import {portalPath,eventPath,resolvePortalLocation,needsPortalLogin} from "@/lib/access/portal-routing";
+import {portalPath,eventPath,companyPath,otherAccountsPath,resolvePortalLocation,needsPortalLogin,type CompanySection} from "@/lib/access/portal-routing";
 import {invalidateV3Workspace,fetchV3Workspace} from "@/lib/client/v3-client-cache";
 import {fetchPortalSnapshot,invalidatePortalSnapshot} from "@/lib/client/portal-client-cache";
 import {createDemoData,DEMO_DATA_VERSION} from "@/lib/demo/demo-data";
@@ -59,14 +60,14 @@ import {
 } from "@/lib/portal-model";
 import type {Company, Invitation, Person, PortalData, PortalEvent, Role} from "@/lib/portal-model";
 
-type View="home"|"achievements"|"events"|"calendar"|"tracking"|"people"|"companies"|"invitations"|"users"|"profile"|"attendance"|"hierarchy"|"event"|"eventForm"|"companyForm";
+type View="home"|"achievements"|"events"|"calendar"|"tracking"|"people"|"companies"|"invitations"|"profile"|"attendance"|"hierarchy"|"event"|"eventForm"|"companyForm";
 
 const STORE="elixir-events-data-v3",SESSION="elixir-events-session-v2";
 
 const roleName=(role:Role)=>role==="platform_admin"?"Platform admin":role==="company_admin"?"Company admin":"Employee";
 const pageName=(view:View)=>({
   home:"Discover",achievements:"Achievements",events:"Events",calendar:"Calendar",tracking:"Tracking",people:"People",companies:"Companies",
-  invitations:"Invitations",users:"Accounts",profile:"Profile & settings",attendance:"Attendance",hierarchy:"Hierarchy",event:"Event details",eventForm:"Event form",companyForm:"Company form"
+  invitations:"Invitations",profile:"Profile & settings",attendance:"Attendance",hierarchy:"Hierarchy",event:"Event details",eventForm:"Event form",companyForm:"Company form"
 })[view];
 
 export default function ElixirPortal(){return <ConfirmProvider><PortalApplication/></ConfirmProvider>;}
@@ -84,8 +85,8 @@ function PortalApplication(){
   const [view,setView]=useState<View>("home");
   const [selectedEvent,setSelectedEvent]=useState<string|null>(null);
   const [selectedCompany,setSelectedCompany]=useState<string|null>(null);
+  const [companySection,setCompanySection]=useState<CompanySection>("accounts");
   const [editingEvent,setEditingEvent]=useState<PortalEvent|null>(null);
-  const [editingCompany,setEditingCompany]=useState<Company|null>(null);
   const [notice,setNotice]=useState("");
   const [directorySearch,setDirectorySearch]=useState("");
   const [,setSignedOut]=useState(false);
@@ -130,7 +131,7 @@ function PortalApplication(){
   // The server no longer recognizes this session (expired, suspended or signed out elsewhere).
   const endSession=useCallback(()=>{
     invalidateV3Workspace();setSession(null);setRemoteRole(null);setRemoteStateId(null);setRemoteCountryCode(null);
-    setData({companies:[],users:[],events:[],registrations:[],invitations:[]});setEditingEvent(null);setEditingCompany(null);setResetResult(null);
+    setData({companies:[],users:[],events:[],registrations:[],invitations:[]});setEditingEvent(null);setSelectedCompany(null);setCompanySection("accounts");setResetResult(null);setProvisionOpen(null);setRootEditId(null);setApprovalPerson(null);
     setAuthMessage("Your session has ended. Sign in again to continue.");setShowAuth(true);
   },[]);
   const [profilePwConfirm,setProfilePwConfirm]=useState("");
@@ -280,9 +281,9 @@ function PortalApplication(){
       const target=resolvePortalLocation(window.location.pathname,window.location.search,nav,id=>{
         const event=data.events.find(e=>e.id===id);
         return !!event&&eventAccess(current,event,data)&&(effectiveLevel!=="employee"||event.status==="published"||event.status==="cancelled"&&data.registrations.some(r=>r.eventId===event.id&&r.userId===current.id&&r.status!=="cancelled"));
-      });
+      },id=>current.role==="platform_admin"&&data.companies.some(c=>c.id===id));
       if(window.location.pathname+window.location.search!==target.path)window.history.replaceState(null,"",target.path);
-      setSelectedEvent(target.eventId);setView(target.view);setNotice("");setShowAttendees(false);setAccountMenuOpen(false);setMenu(false);
+      setSelectedEvent(target.eventId);setSelectedCompany(target.companyId||null);setCompanySection(target.companySection||"accounts");setDirectorySearch("");setProvisionOpen(null);setRootEditId(null);setApprovalPerson(null);setView(target.view);setNotice("");setShowAttendees(false);setAccountMenuOpen(false);setMenu(false);
       if(target.view==="profile")setProfileMode("view");
     };
     const key=current.id+":"+navKey;
@@ -297,8 +298,16 @@ function PortalApplication(){
       if(window.location.pathname+window.location.search!==path)window.history.pushState(null,"",path);
       setSelectedEvent(null);
     }
+    setSelectedCompany(null);setCompanySection("accounts");setProvisionOpen(null);setRootEditId(null);setApprovalPerson(null);
     setView(v);setNotice("");setAccountMenuOpen(false);setShowAttendees(false);setMenu(false);setDirectorySearch("");
     window.scrollTo({top:0});
+  };
+  const openCompany=(id:string|null,section:CompanySection="accounts")=>{
+    if(current?.role!=="platform_admin")return;
+    const path=id?companyPath(id,section==="details"?"details":"accounts"):section==="other"?otherAccountsPath:portalPath("companies");
+    if(window.location.pathname+window.location.search!==path)window.history.pushState(null,"",path);
+    setSelectedCompany(id);setCompanySection(section);setView("companies");setDirectorySearch("");setNotice("");setProvisionOpen(null);setApprovalPerson(null);setRootEditId(null);
+    setSelectedEvent(null);setAccountMenuOpen(false);setMenu(false);window.scrollTo({top:0});
   };
   const openEvent=(id:string)=>{
     setSelectedEvent(id);goto("event");
@@ -390,10 +399,9 @@ function PortalApplication(){
     if(save({...data,events:data.events.map(e=>e.id===event.id?{...e,status:"cancelled",cancellationReason:reason}:e)}))flash("Event cancelled.");
   }
   function saveCompany(c:Company){
-    if(remote){void (async()=>{if(await remoteAction("saveCompany",{company:c},"Organization saved.")){setEditingCompany(null);goto("companies");flash("Organization saved.");}})();return;}
+    if(remote){void (async()=>{if(await remoteAction("saveCompany",{company:c},"Organization saved.")){openCompany(c.id);flash("Organization saved.");}})();return;}
     if(current?.role!=="platform_admin")return;
-    save({...data,companies:data.companies.some(x=>x.id===c.id)?data.companies.map(x=>x.id===c.id?c:x):[...data.companies,c]});
-    setEditingCompany(null);goto("companies");flash("Company saved.");
+    if(save({...data,companies:data.companies.some(x=>x.id===c.id)?data.companies.map(x=>x.id===c.id?c:x):[...data.companies,c]})){openCompany(c.id);flash("Company saved.");}
   }
   function changeCompanyStatus(c:Company){
     if(remote){void (async()=>{const status=c.status==="active"?"suspended":"active";if((await confirmAction({title:(status==="suspended"?"Suspend ":"Reactivate ")+c.name+"?",message:status==="suspended"?"All organization members will be signed out.":"Organization members can sign in again.",confirmLabel:status==="suspended"?"Suspend":"Reactivate",danger:status==="suspended"})).confirmed)void remoteAction("companyStatus",{companyId:c.id,status},"Organization status updated.");})();return;}
@@ -552,6 +560,8 @@ function PortalApplication(){
 
   const companyPeople=data.users.filter(u=>u.companyId===current.companyId&&(!isCountryAdmin||remote||data.v3?.members.some(m=>m.user_id===u.id&&m.country_code===previewActor(current,data).scope?.country_code&&m.level==="employee")));
   const availableCompanies=data.companies;
+  const scopedCompanyAccounts=chosenCompany?accountsForCompany(data.users,chosenCompany.id):[];
+  const unassignedAccounts=otherAccounts(data.users,data.companies);
   return <div className="ep-shell">
     <a className="ep-skip" href="#main-content">Skip to main content</a>
     <header className="ep-topbar">
@@ -587,7 +597,7 @@ function PortalApplication(){
           <div className="ep-reset-actions"><button type="button" onClick={()=>{void navigator.clipboard.writeText("Login: "+window.location.origin+"/login\nUsername: "+resetResult.email+"\nTemporary password: "+resetResult.temporaryPassword+"\nValid for 24 hours. Change your password at first sign-in.").then(()=>setNotice("Login credentials copied."),()=>setNotice("Copy the password by selecting it."));}}>Copy login credentials</button><button type="button" onClick={()=>setResetResult(null)}>Done</button></div>
         </div>}
         {view==="eventForm"&&editingEvent&&<EventEditor key={editingEvent.id} event={editingEvent} data={data} now={now} onSave={saveEvent} onBack={()=>{setEditingEvent(null);if(data.events.some(e=>e.id===editingEvent.id))openEvent(editingEvent.id);else goto("events");}}/>}
-        {view==="companyForm"&&<CompanyEditor key={editingCompany?.id||"new"} company={editingCompany||undefined} data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
+        {view==="companyForm"&&current.role==="platform_admin"&&<CompanyEditor key="new" data={data} onSave={saveCompany} onBack={()=>goto("companies")}/>}
         {((view==="home"||view==="achievements")&&current.role==="employee"&&!isStateAdmin||view==="attendance"&&(isCountryAdmin||isStateAdmin)||view==="people"&&(isStateAdmin||isCountryAdmin)||view==="hierarchy"&&(current.role==="platform_admin"||isCountryAdmin))&&<SkeletonContext.Provider value={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"employee"}><V3Workspace key={current.id+":"+view} user={current} data={data} remote={remote} now={now} onEvent={openEvent} onBrowse={()=>goto("events")} onAchievements={()=>goto("achievements")} onSave={save} onRemoteChange={remoteRefresh} hash={encodePassword} showPeopleDirectory={current.role!=="company_admin"} section={view==="attendance"||view==="people"||view==="hierarchy"||view==="achievements"?view:"home"}/></SkeletonContext.Provider> }
         {view==="tracking"&&effectiveLevel!=="employee"&&<TrackingPage root={current.role==="platform_admin"}/>}
         {view==="calendar"&&<EventCalendar events={companyEvents.filter(e=>e.status==="published"&&eventAccess(current,e,data))} data={data} user={current} now={now} onOpen={openEvent}/>}
@@ -677,13 +687,30 @@ function PortalApplication(){
             onStatus={remote?p=>{if(window.confirm((p.status==="active"?"Suspend ":"Reactivate ")+p.fullName+"? "+(p.status==="active"?"They will lose portal access until reactivated.":"Their portal access will be restored.")))void employeeAction("changeEmployeeStatus",{userId:p.id,status:p.status==="active"?"suspended":"active"});}:undefined}/>
         </>}
         {view==="companies"&&current.role==="platform_admin"&&<>
-          <WorkspaceHeading eyebrow="PARTNER MANAGEMENT" title="Organizations" description="Every partner, approved email domain and their activity."
-            action={<Action onClick={()=>{setEditingCompany(null);setSelectedCompany(null);goto("companyForm");}}><Plus size={17}/> Add organization</Action>}/>
-          <CompanyDirectory companies={availableCompanies} data={data} selected={chosenCompany||null}
-            query={directorySearch} onQuery={setDirectorySearch} onSelect={c=>setSelectedCompany(c.id)}
-            onEdit={c=>{setEditingCompany(c);goto("companyForm");}}
-            onToggle={changeCompanyStatus} onClose={()=>setSelectedCompany(null)}/>
-          {remote&&<CompanyApplicationsAdmin onApproved={()=>void remoteRequest("refresh",{}).then(result=>{if(result.data)setData(result.data);})}/>}
+          {!chosenCompany&&companySection!=="other"?<>
+            <WorkspaceHeading eyebrow="PARTNER MANAGEMENT" title="Companies" description="Manage partner details, employees and account requests."
+              action={<Action onClick={()=>goto("companyForm")}><Plus size={17}/> Add company</Action>}/>
+            <CompanyDirectory companies={availableCompanies} data={data} query={directorySearch} onQuery={setDirectorySearch} onSelect={c=>openCompany(c.id)}/>
+            <div className="ep-actions"><Action kind="secondary" onClick={()=>openCompany(null,"other")}><Users size={17}/> Platform &amp; unassigned accounts ({unassignedAccounts.length}){unassignedAccounts.some(p=>!p.verified)&&" · "+unassignedAccounts.filter(p=>!p.verified).length+" pending"}</Action></div>
+            {remote&&<CompanyApplicationsAdmin onApproved={()=>void remoteRequest("refresh",{}).then(result=>{if(result.data)setData(result.data);})}/>}
+          </>:<>
+            <button className="ep-back" onClick={()=>openCompany(null)}><ArrowLeft size={16}/> Back to companies</button>
+            <WorkspaceHeading eyebrow="COMPANY MANAGEMENT" title={chosenCompany?.name||"Platform & unassigned accounts"} description={chosenCompany?chosenCompany.domains.join(", "):"Platform administrators and accounts without a company."}
+              action={chosenCompany?<Chip tone={chosenCompany.status==="active"?"green":"red"}>{chosenCompany.status}</Chip>:undefined}/>
+            {chosenCompany&&<div className="ep-actions" aria-label="Company management sections">
+              <button type="button" aria-pressed={companySection==="accounts"} className={"ep-button "+(companySection==="accounts"?"primary":"secondary")} onClick={()=>openCompany(chosenCompany.id,"accounts")}><Users size={17}/> Accounts ({scopedCompanyAccounts.length})</button>
+              <button type="button" aria-pressed={companySection==="details"} className={"ep-button "+(companySection==="details"?"primary":"secondary")} onClick={()=>openCompany(chosenCompany.id,"details")}><Building2 size={17}/> Edit company</button>
+            </div>}
+            {chosenCompany&&companySection==="details"?<>
+              <CompanyEditor key={chosenCompany.id} embedded company={chosenCompany} data={data} onSave={saveCompany} onBack={()=>openCompany(chosenCompany.id)}/>
+              <div className="ep-actions"><Action kind={chosenCompany.status==="active"?"danger":"secondary"} onClick={()=>changeCompanyStatus(chosenCompany)}>{chosenCompany.status==="active"?"Suspend company":"Reactivate company"}</Action></div>
+            </>:<>
+          {remote&&chosenCompany?.status==="active"&&<><div className="ep-actions evs-add-people"><Action onClick={()=>setProvisionOpen("employee")}><UserPlus size={17}/> Add employee</Action><Action kind="secondary" onClick={()=>setProvisionOpen("country_admin")}><UserPlus size={17}/> Add manager</Action></div>{provisionOpen&&<AccountProvision kind={provisionOpen} companies={[chosenCompany]} onClose={()=>setProvisionOpen(null)} onCreate={async details=>{const result=await remoteRequest("provisionAccount",details) as {error?:string;data?:PortalData;email?:string;temporaryPassword?:string};if(result.data)setData(result.data);if(result.email&&result.temporaryPassword){invalidateV3Workspace();setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});setProvisionOpen(null);window.scrollTo({top:0,behavior:"smooth"});}return result.error||(!result.temporaryPassword?"Account response incomplete. Check the company accounts before retrying.":null);}}/>}</>}
+          {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
+          {approvalPerson&&<AccountApproval key={approvalPerson.id} person={approvalPerson} companyName={data.companies.find(c=>c.id===approvalPerson.companyId)?.name||"Company"} onClose={()=>setApprovalPerson(null)} onApprove={async details=>{const result=await remoteRequest("approveUser",{userId:approvalPerson.id,...details});if(result.error)return result.error;if(result.data)setData(result.data);else await remoteRefresh();invalidateV3Workspace();setApprovalPerson(null);setNotice("Account approved. They can now sign in.");return null;}}/>}
+              <AccountDirectory now={now} onEdit={remote?p=>setRootEditId(p.id):undefined} people={chosenCompany?scopedCompanyAccounts:unassignedAccounts} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
+            </>}
+          </>}
         </>}
         {view==="invitations"&&current.role==="platform_admin"&&<>
           <WorkspaceHeading eyebrow="PARTNER ACCESS" title="Admin invitations" description="Grant a manager access to a partner company. Roles are assigned from the invitation, never chosen at login."/>
@@ -696,20 +723,13 @@ function PortalApplication(){
                 <FormRow label="Manager email"><input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="manager@company.example"/></FormRow>
                 {inviteError&&<div className="ep-error" role="alert">{inviteError}</div>}
                 <Action type="submit" disabled={remote&&(!inviteCountry||!inviteCountryOptions.length)}>Create manager invitation <ArrowRight size={16}/></Action>
-                <p className="ep-hint">Copy the invitation from the history and share it privately by WhatsApp or email. The manager sets a password, submits a request and waits for platform administrator approval in Accounts. No email service is required.</p>
+                <p className="ep-hint">Copy the invitation from the history and share it privately by WhatsApp or email. The manager sets a password, submits a request and waits for platform administrator approval in Companies. No email service is required.</p>
               </form>
             </WorkspaceSection>
             <WorkspaceSection title="Invitation history" description="Invitations and their current status.">
               <InvitationDirectory invitations={data.invitations} companies={data.companies} onRevoke={invitation=>void revokeInvitation(invitation)} onCopy={invitation=>void copyInvitation(invitation)}/>
             </WorkspaceSection>
           </div>
-        </>}
-        {view==="users"&&current.role==="platform_admin"&&<>
-          <WorkspaceHeading eyebrow="ELIXIR FOUNDATION · ACCOUNTS" title="Account management" description="Review signup requests, approve or reject access, and manage accounts across organizations."/>
-          {remote&&<><div className="ep-actions evs-add-people"><Action onClick={()=>setProvisionOpen("employee")}><UserPlus size={17}/> Add employee</Action><Action kind="secondary" onClick={()=>setProvisionOpen("country_admin")}><UserPlus size={17}/> Add manager</Action></div>{provisionOpen&&<AccountProvision kind={provisionOpen} companies={data.companies.filter(c=>c.status==="active")} onClose={()=>setProvisionOpen(null)} onCreate={async details=>{const result=await remoteRequest("provisionAccount",details) as {error?:string;data?:PortalData;email?:string;temporaryPassword?:string};if(result.data)setData(result.data);if(result.email&&result.temporaryPassword){invalidateV3Workspace();setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});setProvisionOpen(null);window.scrollTo({top:0,behavior:"smooth"});}return result.error||(!result.temporaryPassword?"Account response incomplete. Check Accounts before retrying.":null);}}/>}</>}
-          {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
-          {approvalPerson&&<AccountApproval key={approvalPerson.id} person={approvalPerson} companyName={data.companies.find(c=>c.id===approvalPerson.companyId)?.name||"Company"} onClose={()=>setApprovalPerson(null)} onApprove={async details=>{const result=await remoteRequest("approveUser",{userId:approvalPerson.id,...details});if(result.error)return result.error;if(result.data)setData(result.data);else await remoteRefresh();invalidateV3Workspace();setApprovalPerson(null);setNotice("Account approved. They can now sign in.");return null;}}/>}
-           <AccountDirectory now={now} onEdit={remote?p=>setRootEditId(p.id):undefined} people={data.users} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
         </>}
         {view==="profile"&&<>
           <div className="cc-page-heading"><div><div className="ed-eyebrow">YOUR ACCOUNT</div><h1>Profile & settings</h1><p>Account details, privacy and security in one place.</p></div>
