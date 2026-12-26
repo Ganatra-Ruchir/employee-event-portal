@@ -119,16 +119,40 @@ try{
 
  // Failures
  const one=async(extra={})=>{const e=make(org,{speakers:[speaker("f1",{invitationEmail:only,...extra})]});assert.equal((await save("country",e)).status,200);return e;};
- const blocked=await one({invitationEmail:"stranger@example.net"});assert.equal((await settled(blocked.id))[0].status,"failed");assert(!mails.some(x=>x.to==="stranger@example.net"));pass("test mode blocks everyone except the approved address");
- const used=async()=>(await q("SELECT used FROM email_daily_usage"))[0].used;let u=await used();
+ const blocked=await one({invitationEmail:"stranger@example.net"});await cron();assert.equal((await jobs(blocked.id))[0].status,"queued");assert(!mails.some(x=>x.to==="stranger@example.net"));pass("test mode keeps restricted recipients queued without sending");
+ const used=async()=>(await q("SELECT used FROM email_daily_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date"))[0]?.used||0;let u=await used();
  sendMode="429";const temp=await one();let tj=await until("retry",async()=>(await jobs(temp.id)).find(x=>x.status==="queued"&&x.attempts===1));assert(new Date(tj.available_at)>Date.now()+6e4);await until("refund",async()=>await used()===u);
  sendMode="ok";await cron();assert.equal((await jobs(temp.id))[0].status,"queued");await q("UPDATE speaker_email_jobs SET available_at=now() WHERE id=$1",[tj.id]);await cron();assert.equal((await jobs(temp.id))[0].status,"sent");pass("temporary failure backs off, refunds the quota, then sends");
  sendMode="400";const bad=await one();assert.equal((await settled(bad.id))[0].status,"failed");sendMode="ok";assert.equal((await act("country",(await inv(bad.id)).id,"retry")).body.ok,true);assert.equal((await jobs(bad.id))[0].status,"sent");pass("refused email fails, retry sends it");
  sendMode="drop";const lost=await one();assert.equal((await settled(lost.id))[0].status,"uncertain");sendMode="ok";const n3=mails.length;await cron();assert.equal(mails.length,n3);assert.equal((await act("country",(await inv(lost.id)).id,"retry")).status,409);pass("unknown outcome is recorded and never retried automatically");
  tokenMode="revoked";const auth=await one();await until("reconnect flag",async()=>(await call("root","/api/auth/google/status")).body.needsReconnect);assert.equal((await jobs(auth.id))[0].status,"queued");assert.equal((await act("country",(await inv(auth.id)).id,"send")).status,409);
  tokenMode="ok";assert.equal(await connect(),"connected");await settled(auth.id);assert.equal((await jobs(auth.id))[0].status,"sent");assert.equal((await call("root","/api/auth/google/status")).body.needsReconnect,false);pass("lost Google access keeps emails waiting, reconnecting sends them");
- const crash=await one();await settled(crash.id);await q("UPDATE speaker_email_jobs SET status='sending',locked_at=now()-interval '9 minutes',send_started_at=NULL WHERE event_id=$1",[crash.id]);const n4=mails.length;await cron();assert.equal((await jobs(crash.id))[0].status,"sent");assert.equal(mails.length,n4+1);
+ const crash=await one();await settled(crash.id);const beforeCrash=await used();await q("UPDATE speaker_email_jobs SET status='sending',locked_at=now()-interval '9 minutes',send_started_at=NULL WHERE event_id=$1",[crash.id]);const n4=mails.length;await cron();assert.equal((await jobs(crash.id))[0].status,"sent");assert.equal(mails.length,n4+1);assert.equal(await used(),beforeCrash,"interrupted pre-send reservation must be refunded");
  await q("UPDATE speaker_email_jobs SET status='sending',locked_at=now()-interval '9 minutes',send_started_at=now()-interval '9 minutes' WHERE event_id=$1",[crash.id]);await cron();assert.equal((await jobs(crash.id))[0].status,"uncertain");assert.equal(mails.length,n4+1);pass("interrupted worker resumes only when Gmail was never called");
+
+ // A locked invitation must not prevent another invitation from sending.
+ await q("DELETE FROM google_mail_connection");const locked=await one(),unlocked=await one();
+ const blocker=new pg.Client({connectionString:address,ssl:false});await blocker.connect();
+ try{
+  await blocker.query("BEGIN");await blocker.query("SELECT id FROM speaker_invitations WHERE event_id=$1 FOR UPDATE",[locked.id]);
+  await connect();await cron();
+  await settled(unlocked.id);assert.equal((await jobs(locked.id))[0].status,"queued");
+ }finally{await blocker.query("ROLLBACK");await blocker.end();}
+ await cron();await settled(locked.id);pass("a locked invitation does not block other jobs");
+ // A scheduled worker must not claim a test that belongs to an explicit test request.
+ const testJob=randomUUID();await q("INSERT INTO speaker_email_jobs(id,recipient_email,dedupe_key,kind,priority) VALUES($1,$2,$1,'test',0)",[testJob,only]);
+ const beforeTestCron=mails.length;await cron();assert.equal((await q("SELECT status FROM speaker_email_jobs WHERE id=$1",[testJob]))[0].status,"queued");assert.equal(mails.length,beforeTestCron);
+ await q("UPDATE speaker_email_jobs SET created_at=now()-interval '6 minutes' WHERE id=$1",[testJob]);await cron();assert.equal((await q("SELECT status FROM speaker_email_jobs WHERE id=$1",[testJob]))[0].status,"superseded");pass("scheduled worker never sends test jobs");
+ // Stale reservations must refund the original India-time day, not today.
+ const staleTest=randomUUID();await q("INSERT INTO email_daily_usage(day,used) VALUES((now() AT TIME ZONE 'Asia/Kolkata')::date-1,7) ON CONFLICT(day) DO UPDATE SET used=7");
+ await q("INSERT INTO speaker_email_jobs(id,recipient_email,dedupe_key,kind,status,locked_at,attempts) VALUES($1,$2,$1,'test','sending',now()-interval '1 day',1)",[staleTest,only]);const todayBefore=await used();await cron();
+ assert.equal((await q("SELECT used FROM email_daily_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date-1"))[0].used,6);assert.equal(await used(),todayBefore);
+ await q("DELETE FROM email_daily_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date-1");pass("recovery refunds the actual reservation day");
+ // Cancellation jobs can still reach speakers if their event start passed while queued.
+ const late=await one();await settled(late.id);await q("DELETE FROM google_mail_connection");
+ assert.equal((await call("country","/api/portal",{action:"cancelEvent",args:{eventId:late.id,reason:"Late cancellation"}})).status,200);
+ await q("UPDATE events SET starts_at=now()-interval '1 minute' WHERE id=$1",[late.id]);await connect();await settled(late.id);
+ assert.equal((await jobs(late.id)).find(x=>x.kind==="cancellation").status,"sent");pass("delayed cancellation still sends after event start");
 
  // Daily limit with several workers at once
  await q("UPDATE email_daily_usage SET used=97");const many=make(org,{speakers:Array.from({length:8},(_,i)=>speaker("q"+i,{invitationEmail:only}))});const n5=mails.length;delay=60;await save("country",many);await Promise.all([cron(),cron(),cron(),cron()]);

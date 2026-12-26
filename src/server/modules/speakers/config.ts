@@ -2,13 +2,15 @@ import "server-only";
 /** Settings for outgoing email. Anything unclear means "do not send". */
 export const sendingEnabled=()=>process.env.SPEAKER_INVITATIONS_ENABLED==="true";
 /** Never above 100 a day, whatever the environment says. */
-export function dailyLimit(){const n=Number(process.env.EMAIL_DAILY_LIMIT||100);return Number.isInteger(n)&&n>=0?Math.min(n,100):100;}
+export function dailyLimit(){const raw=process.env.EMAIL_DAILY_LIMIT;if(raw===undefined)return 100;const n=Number(raw);return /^\d+$/.test(raw.trim())&&Number.isSafeInteger(n)?Math.min(n,100):0;}
 export const testRecipient=()=>(process.env.EMAIL_TEST_RECIPIENT||"").trim().toLowerCase();
 /** Real recipients need an explicit opt-in as well as no test recipient. */
+export const allRecipientsAllowed=()=>!testRecipient()&&process.env.EMAIL_ALLOW_ALL_RECIPIENTS==="true";
 export function recipientAllowed(email:string){
  const only=testRecipient();
- return only?email===only:process.env.EMAIL_ALLOW_ALL_RECIPIENTS==="true";
+ return only?email===only:allRecipientsAllowed();
 }
+export function testAddress(accountEmail:string|null){return testRecipient()||accountEmail?.trim().toLowerCase()||"";}
 export function siteUrl(){
  const own=process.env.PORTAL_SITE_URL;if(own)return own.replace(/\/+$/,"");
  if(process.env.VERCEL_ENV==="production"&&process.env.VERCEL_PROJECT_PRODUCTION_URL)return "https://"+process.env.VERCEL_PROJECT_PRODUCTION_URL;

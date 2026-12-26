@@ -115,7 +115,7 @@ export async function handleEventsAction({action,args,user}:ActionContext){
     }
     const before=present.rows[0],future=starts>new Date();
     if(event.status!=="cancelled")await syncSpeakerInvitations(client,event.id,event.status==="published"&&future,invites,user.id);
-    if(before?.status==="published"&&event.status==="cancelled"&&future)await queueEventNotices(client,event.id,"cancellation",null,user.id);
+    if(before?.status==="published"&&event.status==="cancelled")await queueEventNotices(client,event.id,"cancellation",null,user.id);
     else if(before?.status==="published"&&event.status==="published"&&future&&eventRevision(before.payload)!==eventRevision(sanitized))await queueEventNotices(client,event.id,"event_update",eventRevision(sanitized),user.id);
     await logAudit(client,user,"event.save",event.id);
     await client.query("COMMIT");
@@ -151,7 +151,7 @@ export async function handleEventsAction({action,args,user}:ActionContext){
     [text(args.reason,500),id,user.companyId,companyAdmin,editorCountry,user.id,assignedState]);
    if(!changed.rowCount){await client.query("ROLLBACK");return denied();}
    await logAudit(client,user,"event.cancel",id);
-   if(found.rows[0].payload?.status==="published"&&new Date(changed.rows[0].starts_at)>new Date())await queueEventNotices(client,id,"cancellation",null,user.id);
+   if(found.rows[0].payload?.status==="published")await queueEventNotices(client,id,"cancellation",null,user.id);
    await client.query("COMMIT");
    }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
    after(runEmailWorkerQuietly);

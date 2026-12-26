@@ -17,7 +17,9 @@ export async function GET(req: NextRequest) {
   }
 
   function finish(status: string) {
-    const url = new URL("/tracking", process.env.GOOGLE_REDIRECT_URI);
+    let url: URL;
+    try { url = new URL("/tracking", process.env.GOOGLE_REDIRECT_URI); }
+    catch { url = new URL("/tracking", req.nextUrl.origin); }
     url.searchParams.set("google", status);
 
     const response = NextResponse.redirect(url);
@@ -109,7 +111,10 @@ export async function GET(req: NextRequest) {
 
     const encrypted = encryptToken(data.refresh_token);
 
-    await sqlPool().query(
+    const client = await sqlPool().connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
       `INSERT INTO google_mail_connection
        (id, encrypted_refresh_token, connected_by, account_email)
        VALUES ('primary', $1, $2, $3)
@@ -123,7 +128,12 @@ export async function GET(req: NextRequest) {
        updated_at = now()`,
       [encrypted, admin.id, email]
     );
-    await logAudit(sqlPool(), admin, "google_mail.connect");
+      await logAudit(client, admin, "google_mail.connect");
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally { client.release(); }
     // Emails that were waiting for a connection can go out now.
     after(runEmailWorkerQuietly);
 

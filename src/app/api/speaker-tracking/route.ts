@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import {sqlPool,logAudit} from "@/server/db/server";
 import {hasNullByte,sameOrigin} from "@/server/http";
 import {SCOPE_SQL,trackingScope} from "@/server/modules/speakers/scope";
-import {testRecipient} from "@/server/modules/speakers/config";
+import {recipientAllowed,testRecipient} from "@/server/modules/speakers/config";
 import {queueFirstEmail,record,revokeInvitation} from "@/server/modules/speakers/queue";
 import {mailSummary,runEmailWorker,runEmailWorkerQuietly} from "@/server/workers/email-worker";
 export const runtime="nodejs";
@@ -91,6 +91,10 @@ export async function POST(req:NextRequest){
  // Manual sends run now, so the person gets the real result rather than a guess.
  try{
   const result=await runEmailWorker({jobId,max:1}),job=(await sqlPool().query("SELECT status,last_error,available_at FROM speaker_email_jobs WHERE id=$1",[jobId])).rows[0];
+  if(job?.status==="queued"&&result.skipped>0){
+   const pending=(await sqlPool().query("SELECT i.recipient_email FROM speaker_invitations i JOIN speaker_email_jobs j ON j.invitation_id=i.id WHERE j.id=$1",[jobId])).rows[0];
+   if(pending&&!recipientAllowed(pending.recipient_email))return reply({ok:true,message:"Email queued. It will not send until this recipient is allowed by the portal email settings."});
+  }
   if(job?.status==="sent")return reply({ok:true,message:"Gmail accepted the email for sending."});
   if(job?.status==="uncertain")return reply({ok:false,message:"Gmail didn't confirm the email. It may have gone out, so check with the speaker before resending."});
   if(job?.status==="failed"||job?.status==="superseded")return reply({ok:false,message:"The email was not sent. "+job.last_error+"."});

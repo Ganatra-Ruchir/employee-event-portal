@@ -25,9 +25,14 @@ export async function POST(req:NextRequest){
    const e=r.payload;
    return reply({invitation:{speaker:r.speaker_name,topic:r.talk_title,organization:r.organization,title:e.title,description:e.description,when:eventTime(e.startsAt,e.endsAt),venue:e.format==="online"?"":e.location,online:e.format==="in_person"?"":e.onlineLink,contact:e.contactEmail}});
   }
-  const r=await db.query("UPDATE speaker_invitations i SET response=$2,responded_at=now(),token_hash=NULL FROM events e WHERE "+live+" RETURNING i.id,i.event_id",[hash,body.response]);
-  if(!r.rowCount)return reply({error:GONE},410);
-  await record(db,"answered",{invitationId:r.rows[0].id,eventId:r.rows[0].event_id},String(body.response));
-  return reply({ok:true});
+  const client=await db.connect();
+  try{
+   await client.query("BEGIN");
+   const r=await client.query("UPDATE speaker_invitations i SET response=$2,responded_at=now(),token_hash=NULL FROM events e WHERE "+live+" RETURNING i.id,i.event_id",[hash,body.response]);
+   if(!r.rowCount){await client.query("ROLLBACK");return reply({error:GONE},410);}
+   await record(client,"answered",{invitationId:r.rows[0].id,eventId:r.rows[0].event_id},String(body.response));
+   await client.query("COMMIT");
+   return reply({ok:true});
+  }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
  }catch(e){console.error("Speaker response error",e);return reply({error:"Your answer could not be saved. Please try again."},500);}
 }

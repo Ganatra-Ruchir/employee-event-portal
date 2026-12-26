@@ -46,7 +46,7 @@ export default function GmailConnection({onChange}:{onChange:()=>void}){
   {!status.configured&&<p className="tr-note bad"><AlertCircle size={18}/>Google sign-in is not fully set up on the server. The client ID, client secret, redirect address and encryption key are all needed.</p>}
   {status.needsReconnect&&<p className="tr-note bad" role="alert"><AlertCircle size={18}/>{status.lastError}. Choose Reconnect and allow access again. Waiting emails are kept.</p>}
   {!status.needsReconnect&&status.lastError&&<p className="tr-note bad"><AlertCircle size={18}/>{status.lastError} ({istTime(status.lastErrorAt)}). The portal will try again by itself.</p>}
-  {!status.enabled&&<p className="tr-note"><AlertCircle size={18}/>Sending is switched off for this portal, so invitations are saved but not emailed.</p>}
+  {!status.enabled&&<p className="tr-note"><AlertCircle size={18}/>Automatic and manual invitations are switched off. An administrator can still send a test email.</p>}
   {status.enabled&&!status.openToEveryone&&<p className="tr-note"><AlertCircle size={18}/>{status.testRecipient?"Test mode: only "+status.testRecipient+" can receive email.":"No recipients are allowed yet. Set a test address or allow all recipients on the server."}</p>}
   <dl className="tr-facts">
    <div><dt>Used today</dt><dd>{status.usedToday} of {status.limit}</dd></div><div><dt>Waiting</dt><dd>{status.waiting}</dd></div>
@@ -55,7 +55,7 @@ export default function GmailConnection({onChange}:{onChange:()=>void}){
   <div className="tr-actions">
    {/* A full page visit, because the next step is Google's own sign-in page. */}
    <button className={"ep-button "+(good?"secondary":"primary")} disabled={Boolean(busy)||!status.configured} onClick={()=>window.location.assign("/api/auth/google/connect")}>{status.connected?"Reconnect or change account":"Connect Google account"}</button>
-   {status.connected&&<><button className={"ep-button "+(good?"primary":"secondary")} disabled={Boolean(busy)||!good||!status.enabled} onClick={()=>void act("test")}>{busy==="test"?"Sending…":"Send test email"}</button>
+   {status.connected&&<><button className={"ep-button "+(good?"primary":"secondary")} disabled={Boolean(busy)||!good||status.limit===0} onClick={()=>void act("test")}>{busy==="test"?"Sending…":"Send test email"}</button>
    <button className="ep-button secondary" disabled={Boolean(busy)} onClick={()=>void act("disconnect")}>{busy==="disconnect"?"Disconnecting…":"Disconnect"}</button></>}
   </div>
  </section>;
