@@ -2,7 +2,7 @@
 
 ## Going live, in this order
 1. **Back up.** In Neon, create a branch or note the restore time.
-2. **Database.** Run `db/migrations/101`, `102`, `103` and `104` (in that order) on the production branch. They only add tables and columns and are safe to repeat. Do this **before** deploying: saving an event uses the new columns.
+2. **Database.** Run `db/migrations/101`, `102`, `103`, `104` and `105` (in that order) on the production branch. They only add tables and columns and are safe to repeat. Do this **before** deploying: saving an event uses the new columns.
 3. **Google Cloud.** Enable the Gmail API. Add `https://YOUR-SITE/api/auth/google/callback` as a redirect address. Create a new client secret and delete the old one. While the consent screen is in "Testing", Google ends the connection after 7 days, so publish it before relying on it.
 4. **Vercel variables (Production).** Everything in the Gmail section of `.env.example`. Keep `EMAIL_TEST_RECIPIENT` set at first.
 5. **Deploy**, connect the account in Tracking, send a test email, then one invitation.
@@ -26,7 +26,9 @@ Set `SPEAKER_INVITATIONS_ENABLED=false` to stop all email at once. To undo the r
 
 ## Signing in with Google
 - Set `NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED=true` and redeploy. It uses the same redirect address as the mailboxes.
-- It only opens accounts an administrator already created, matched by email. It never creates accounts, and platform administrators keep using passwords.
+- The website admin adds a person with a name and email. That person signs in with the Google account of exactly that email, on any domain. No password is involved.
+- Anyone else who signs in gets nothing, and appears under **Companies → Access requests**. The website admin approves them with a company and role, or rejects them. A rejected person can't ask again, but can still be added by hand.
+- Needs `db/migrations/105`.
 - Google must host the address (Google Workspace or gmail.com). Other companies use passwords.
 - The first sign-in links that Google account, and a different one with the same address is refused. It also ends a temporary password.
 - While the consent screen is in "Testing", only listed test users can sign in or connect, and mailboxes disconnect after 7 days. Companies on other domains need "External", published, and probably reviewed by Google because the app sends email.

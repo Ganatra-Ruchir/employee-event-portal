@@ -20,6 +20,7 @@ import {Action,Chip,EmptyState,FormRow} from "@/components/ui/form-controls";
 import {EventEditor} from "@/features/events/event-editor";
 import {CompanyEditor} from "@/features/organizations/company-editor";
 import {AuthPage} from "@/features/auth/auth-page";
+import {googleSignIn} from "@/features/auth/google-sign-in";
 import {initialEvent} from "@/lib/events/new-event";
 import {encodePassword,passwordMatches} from "@/lib/demo/passwords";
 import {emailOk} from "@/lib/people/location-validation";
@@ -46,6 +47,7 @@ const AccountProvision=dynamic(()=>import("@/features/accounts/account-provision
 const AccountApproval=dynamic(()=>import("@/features/accounts/account-approval"),{loading:FormSkeleton});
 const AccountDirectory=dynamic(()=>import("@/features/accounts/admin-directory").then(m=>m.AccountDirectory),{loading:TableSkeleton});
 const InvitationDirectory=dynamic(()=>import("@/features/accounts/admin-directory").then(m=>m.InvitationDirectory),{loading:TableSkeleton});
+const AccessRequests=dynamic(()=>import("@/features/accounts/access-requests"),{loading:TableSkeleton});
 const CompanyApplicationsAdmin=dynamic(()=>import("@/features/organizations/company-applications-admin"),{loading:TableSkeleton});
 const EmployeeEditor=dynamic(()=>import("@/features/accounts/employee-editor").then(m=>m.EmployeeEditor),{loading:FormSkeleton});
 import {makeRecurringDrafts} from "@/lib/events/recurring-events";
@@ -470,6 +472,16 @@ function PortalApplication(){
     if(!window.confirm("Change "+person.fullName+" to "+roleName(role)+"?"))return;
     save({...data,users:data.users.map(x=>x.id===person.id?{...x,role}:x)});flash("Account role updated.");
   }
+  async function provisionAccount(details:Record<string,unknown>):Promise<string|null>{
+    const result=await remoteRequest("provisionAccount",details) as {error?:string;data?:PortalData;email?:string;temporaryPassword?:string;googleOnly?:boolean};
+    if(result.data)setData(result.data);
+    if(result.error)return result.error;
+    if(!result.email||!result.temporaryPassword&&!result.googleOnly)return "Account response incomplete. Check the company accounts before retrying.";
+    invalidateV3Workspace();setProvisionOpen(null);
+    if(result.temporaryPassword){setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});window.scrollTo({top:0,behavior:"smooth"});}
+    else setNotice(result.email+" can now sign in with “Continue with Google”.");
+    return null;
+  }
   function approveUser(person:Person){
     if(!remote){setNotice("Local sample accounts use simulated verification.");return;}
     setApprovalPerson(person);
@@ -744,6 +756,7 @@ function PortalApplication(){
               action={<Action onClick={()=>goto("companyForm")}><Plus size={17}/> Add company</Action>}/>
             <CompanyDirectory companies={availableCompanies} data={data} query={directorySearch} onQuery={setDirectorySearch} onSelect={c=>openCompany(c.id)}/>
             <div className="ep-actions"><Action kind="secondary" onClick={()=>openCompany(null,"other")}><Users size={17}/> Platform &amp; unassigned accounts ({unassignedAccounts.length}){unassignedAccounts.some(p=>!p.verified)&&" · "+unassignedAccounts.filter(p=>!p.verified).length+" pending"}</Action></div>
+            {remote&&googleSignIn&&<AccessRequests companies={data.companies.filter(c=>c.status==="active")} onCreate={provisionAccount}/>}
             {remote&&<CompanyApplicationsAdmin onApproved={()=>{invalidateV3Workspace();void remoteRequest("refresh",{}).then(result=>{if(result.data)setData(result.data);});}}/>}
           </>:<>
             <button className="ep-back" onClick={()=>openCompany(null)}><ArrowLeft size={16}/> Back to companies</button>
@@ -757,7 +770,7 @@ function PortalApplication(){
               <CompanyEditor key={chosenCompany.id} embedded company={chosenCompany} data={data} onSave={saveCompany} onBack={()=>openCompany(chosenCompany.id)}/>
               <div className="ep-actions"><Action kind={chosenCompany.status==="active"?"danger":"secondary"} onClick={()=>changeCompanyStatus(chosenCompany)}>{chosenCompany.status==="active"?"Suspend company":"Reactivate company"}</Action></div>
             </>:<>
-          {remote&&chosenCompany?.status==="active"&&<><div className="ep-actions evs-add-people"><Action onClick={()=>setProvisionOpen("employee")}><UserPlus size={17}/> Add employee</Action><Action kind="secondary" onClick={()=>setProvisionOpen("country_admin")}><UserPlus size={17}/> Add manager</Action></div>{provisionOpen&&<AccountProvision kind={provisionOpen} companies={[chosenCompany]} onClose={()=>setProvisionOpen(null)} onCreate={async details=>{const result=await remoteRequest("provisionAccount",details) as {error?:string;data?:PortalData;email?:string;temporaryPassword?:string};if(result.data)setData(result.data);if(result.email&&result.temporaryPassword){invalidateV3Workspace();setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});setProvisionOpen(null);window.scrollTo({top:0,behavior:"smooth"});}return result.error||(!result.temporaryPassword?"Account response incomplete. Check the company accounts before retrying.":null);}}/>}</>}
+          {remote&&chosenCompany?.status==="active"&&<><div className="ep-actions evs-add-people"><Action onClick={()=>setProvisionOpen("employee")}><UserPlus size={17}/> Add employee</Action><Action kind="secondary" onClick={()=>setProvisionOpen("country_admin")}><UserPlus size={17}/> Add manager</Action></div>{provisionOpen&&<AccountProvision kind={provisionOpen} companies={[chosenCompany]} onClose={()=>setProvisionOpen(null)} onCreate={provisionAccount}/>}</>}
           {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);invalidateV3Workspace();setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
           {approvalPerson&&<AccountApproval key={approvalPerson.id} person={approvalPerson} companyName={data.companies.find(c=>c.id===approvalPerson.companyId)?.name||"Company"} onClose={()=>setApprovalPerson(null)} onApprove={async details=>{const result=await remoteRequest("approveUser",{userId:approvalPerson.id,...details});if(result.error)return result.error;if(result.data)setData(result.data);else await remoteRefresh();invalidateV3Workspace();setApprovalPerson(null);setNotice("Account approved. They can now sign in.");return null;}}/>}
               <AccountDirectory now={now} onEdit={remote?p=>setRootEditId(p.id):undefined} people={chosenCompany?scopedCompanyAccounts:unassignedAccounts} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>

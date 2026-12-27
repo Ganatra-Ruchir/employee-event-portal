@@ -366,3 +366,28 @@
 @media(max-width:1150px){.ec-redesign .ec-workspace{grid-template-columns:190px minmax(0,1fr)}.ec-redesign .ec-workspace>aside:last-child{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}.ec-redesign .ec-filters{margin-left:0}}
 @media(max-width:760px){.ec-redesign .ec-workspace{grid-template-columns:minmax(0,1fr)}.ec-redesign .ec-workspace>.ec-side:first-child{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.ec-redesign .ec-workspace>aside:last-child{grid-template-columns:minmax(0,1fr)}.ec-redesign .ec-day{min-height:74px;padding:3px}.ec-redesign .ec-grid{min-width:490px}.ec-redesign .ec-filters{width:100%;gap:7px}.ec-redesign .ec-filters select{max-width:130px}.ec-redesign .ec-modes{width:max-content}.ec-redesign .ec-top{gap:8px}.ec-redesign .ec-check{white-space:normal}}
 @media(max-width:390px){.ec-redesign .ec-workspace>.ec-side:first-child{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Country dashboard only: preserve the existing KPI row and panel grid. */
+:root:root:root:root:root:root .ard-root[data-role="country_admin"] .cc-kpi .ard-active-note{grid-column:2;display:block!important;font-size:11px!important;line-height:1.25!important;font-weight:500!important;margin-top:3px!important;text-wrap:wrap;color:inherit!important}
+.ard-root[data-role="country_admin"] .ard-country-chart{display:grid;gap:12px;min-width:0;padding-top:9px}
+.ard-root[data-role="country_admin"] .ard-country-chart-scroll{overflow-x:auto;padding:0 1px 3px}
+.ard-root[data-role="country_admin"] .ard-country-chart-inner{height:205px;display:grid;grid-template-columns:32px minmax(0,1fr);gap:7px;padding-top:18px}
+.ard-root[data-role="country_admin"] .ard-country-axis{display:flex;flex-direction:column;justify-content:space-between;height:156px;font-size:11px;text-align:right;line-height:1;color:var(--ink-3);transform:translateY(-5px)}
+.ard-root[data-role="country_admin"] .ard-country-plot{position:relative;min-width:0}
+.ard-root[data-role="country_admin"] .ard-country-gridlines{position:absolute;inset:0 0 auto;height:156px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+.ard-root[data-role="country_admin"] .ard-country-gridlines i{display:block;height:1px;background:var(--line)}
+.ard-root[data-role="country_admin"] .ard-country-groups{display:flex;position:relative;align-items:flex-start;gap:7px;justify-content:space-around}
+.ard-root[data-role="country_admin"] .ard-country-group{min-width:0;flex:1;text-align:center}
+.ard-root[data-role="country_admin"] .ard-country-pair{display:flex;align-items:end;justify-content:center;gap:5px;height:156px;padding:0 3px}
+.ard-root[data-role="country_admin"] .ard-country-bar{width:clamp(15px,31%,34px);height:100%;display:flex;align-items:end}
+.ard-root[data-role="country_admin"] .ard-country-bar-fill{position:relative;width:100%;border-radius:5px 5px 0 0;background:#2f6fe4}
+.ard-root[data-role="country_admin"] .ard-country-bar.attendance .ard-country-bar-fill{background:#7a1230}
+.ard-root[data-role="country_admin"] .ard-country-bar-fill strong{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);font-size:11px;white-space:nowrap;color:var(--ink);font-variant-numeric:tabular-nums}
+.ard-root[data-role="country_admin"] .ard-country-group>small{display:block;line-height:1.2;font-size:11px!important;margin:8px 0 0;white-space:normal;overflow-wrap:anywhere}
+.ard-root[data-role="country_admin"] .ard-country-legend{display:flex;gap:15px;flex-wrap:wrap;justify-content:center;font-size:12px}
+.ard-root[data-role="country_admin"] .ard-country-legend span{display:inline-flex;align-items:center;gap:6px}
+.ard-root[data-role="country_admin"] .ard-country-legend i{width:11px;height:11px;background:#2f6fe4;border-radius:3px}
+.ard-root[data-role="country_admin"] .ard-country-legend span:nth-child(2) i{background:#7a1230}
+.ard-root[data-role="country_admin"] .ard-country-chart>small{font-size:11px;line-height:1.3}
+@media(max-width:760px){:root:root:root:root:root:root .ard-root[data-role="country_admin"] .cc-kpi .ard-active-note{grid-column:1}}

@@ -4,6 +4,7 @@ import {requestSource, takeRequestBudget, clearRequestBudget} from "@/server/db/
 import {sqlPool, passwordValid, hashToken, passwordDecoy, toPerson} from "@/server/db/server";
 import {SESSION_COOKIE, error, ok, text} from "@/server/portal/responses";
 import {startSession} from "@/server/portal/start-session";
+import {claimFirstAdmin} from "@/server/portal/first-admin";
 import {getSnapshot} from "@/server/portal/snapshot-response";
 
 export async function login(req:NextRequest,args:Record<string,unknown>){
@@ -12,8 +13,13 @@ export async function login(req:NextRequest,args:Record<string,unknown>){
    if(!email||!password||password.length>256)return error("Invalid email or password",401);
    const source=requestSource(req),pair="login-account:"+source+":"+email;
    if(!await takeRequestBudget("login-source:"+source,90,600)||!await takeRequestBudget(pair,10,600))return error("Too many sign-in attempts. Try again in 10 minutes.",429);
-   const found=await pool.query("SELECT u.*,o.status AS org_status FROM users u LEFT JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1"+(process.env.PORTAL_V3_ENABLED==="true"?" OR (lower(u.id)=$1 AND u.id LIKE 'EMP-%')":""),[email]);
-   const u=found.rows[0];
+   const lookup=()=>pool.query("SELECT u.*,o.status AS org_status FROM users u LEFT JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1"+(process.env.PORTAL_V3_ENABLED==="true"?" OR (lower(u.id)=$1 AND u.id LIKE 'EMP-%')":""),[email]);
+   let u=(await lookup()).rows[0];
+   if(!u){
+    const first=await claimFirstAdmin(email,password);
+    if(first&&"problem" in first)return error(first.problem);
+    if(first)u=(await lookup()).rows[0];
+   }
    if(!u)await passwordDecoy(password);
    if(u&&u.status==="active"&&!u.verified&&await passwordValid(password,u.password_hash))return error(u.approval_expires_at&&new Date(u.approval_expires_at)<=new Date()?"Your request expired. Submit a new account request.":"Your account is awaiting platform administrator approval",403);
     if(!u||u.status!=="active"||(u.organization_id&&u.org_status!=="active")||!u.verified||(u.must_change_password&&u.v3_temporary_password_expires_at&&new Date(u.v3_temporary_password_expires_at)<=new Date())||!await passwordValid(password,u.password_hash)){

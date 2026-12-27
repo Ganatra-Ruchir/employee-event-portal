@@ -204,13 +204,29 @@ try{
  // Signing in with Google
  async function google(claims={},{tamper=false,badNonce=false}={}){
   const start=await fetch(base+"/api/auth/google/login",{redirect:"manual"}),to=new URL(start.headers.get("location")),jar=/google_login_oauth=([^;]+)/.exec(start.headers.get("set-cookie"))[1];
-  assert.equal(to.searchParams.get("scope"),"openid email");identity={email:emails.state,sub:"g-state",hd:"ci.example",nonce:badNonce?"x":to.searchParams.get("nonce"),...claims};
+  assert.equal(to.searchParams.get("scope"),"openid email profile");identity={email:emails.state,sub:"g-state",hd:"ci.example",nonce:badNonce?"x":to.searchParams.get("nonce"),...claims};
   const back=await fetch(base+"/api/auth/google/callback?code=good&state="+(tamper?"login.wrong":to.searchParams.get("state")),{redirect:"manual",headers:{Cookie:"google_login_oauth="+jar}});identity={};
   const set=back.headers.get("set-cookie")||"";return {problem:/google_login_result=([a-z_]+)/.exec(set)?.[1]||null,session:/elixir_session=([^;]+)/.exec(set)?.[1]||null,to:new URL(back.headers.get("location"))};}
  await q("UPDATE users SET must_change_password=true,v3_temporary_password_expires_at=now()-interval '1 hour' WHERE id=$1",[ids.state]);
- for(const [why,claims,opt] of [["expired",{},{tamper:true}],["failed",{},{badNonce:true}],["failed",{email_verified:false}],["failed",{aud:"someone-else"}],["not_google_hosted",{hd:undefined}],["no_account",{email:"nobody@ci.example"}],["use_password",{email:emails.root}]]){const g=await google(claims,opt);assert.equal(g.problem,why);assert.equal(g.session,null);assert.equal(g.to.searchParams.get("auth"),"login");}
- assert.equal((await q("SELECT 1 FROM users WHERE email='nobody@ci.example'")).length,0);
- pass("Google sign-in refuses forged, unverified, unknown and platform admin accounts, and creates nobody");
+ for(const [why,claims,opt] of [["expired",{},{tamper:true}],["failed",{},{badNonce:true}],["failed",{email_verified:false}],["failed",{aud:"someone-else"}],["not_google_hosted",{hd:undefined}]]){const g=await google(claims,opt);assert.equal(g.problem,why);assert.equal(g.session,null);assert.equal(g.to.searchParams.get("auth"),"login");}
+ assert.equal((await q("SELECT 1 FROM access_requests")).length,0);
+ pass("Google sign-in refuses forged and unverified identities and records nothing");
+ // Added by the website admin with a name and email only, on any domain
+ const add=args=>call("root","/api/portal",{action:"provisionAccount",args:{companyId:org,countryCode:"IN",stateId:states[org+"IN"],googleOnly:true,...args}});
+ const added=await add({name:"Meera Shah",email:"Meera.Shah@gmail.com",level:"state_admin"});assert.equal(added.status,200,JSON.stringify(added.body).slice(0,200));assert.equal(added.body.temporaryPassword,undefined);
+ const meera=await google({email:"meera.shah@gmail.com",sub:"g-meera",hd:undefined});assert.equal(meera.problem,null);cookies.meera=meera.session;assert.equal((await call("meera","/api/speaker-tracking")).status,200);
+ assert.equal((await add({name:"No Company",email:"x@gmail.com",level:"employee",companyId:""})).status,400);assert.equal((await add({name:"By Password",email:"y@gmail.com",level:"employee",googleOnly:false})).status,403);
+ assert.equal((await call("country","/api/portal",{action:"provisionAccount",args:{companyId:org,name:"Not Allowed",email:"z@gmail.com",level:"employee",googleOnly:true}})).status,403);
+ pass("a person added with only a name and email signs in with that Google account");
+ // Everyone else waits for approval
+ const ask=(email,sub,name)=>google({email,sub,name,hd:undefined}),waiting=async()=>(await call("root","/api/access-requests")).body.requests;
+ let g=await ask("ravi@gmail.com","g-ravi","Ravi Patel");assert.equal(g.problem,"requested");assert.equal(g.session,null);await ask("ravi@gmail.com","g-ravi","Ravi Patel");await ask("spam@gmail.com","g-spam","<b>x</b>");
+ let list2=await waiting();assert.deepEqual(list2.map(x=>[x.email,x.full_name]),[["ravi@gmail.com","Ravi Patel"],["spam@gmail.com","spam"]]);assert.equal((await q("SELECT 1 FROM users WHERE email IN ('ravi@gmail.com','spam@gmail.com')")).length,0);
+ for(const who of ["country","state","employee",""]){assert.equal((await call(who,"/api/access-requests")).status,403);assert.equal((await call(who,"/api/access-requests",{email:"ravi@gmail.com"})).status,403);}
+ assert.equal((await call("root","/api/access-requests",{email:"spam@gmail.com"})).status,200);assert.equal((await call("root","/api/access-requests",{email:"spam@gmail.com"})).status,409);assert.equal((await ask("spam@gmail.com","g-spam","Spam")).problem,"rejected");
+ assert.equal((await add({name:"Ravi Patel",email:"ravi@gmail.com",level:"employee"})).status,200);assert.equal((await waiting()).length,0);g=await ask("ravi@gmail.com","g-ravi","Ravi Patel");assert.equal(g.problem,null);cookies.ravi=g.session;assert.equal((await call("ravi","/api/speaker-tracking")).status,403);
+ pass("an unknown person gets nothing until the website admin approves, and only that admin can decide");
+ g=await google({email:emails.root,sub:"g-root"});assert.equal(g.problem,null);cookies.rootg=g.session;assert.equal((await call("rootg","/api/access-requests")).status,200);pass("the website admin can use Google too");
  const good=await google();assert.equal(good.problem,null);assert.equal(good.to.pathname,"/");cookies.google=good.session;
  const me=await call("google","/api/speaker-tracking");assert.equal(me.status,200);assert.equal(me.body.mail.canConnect,false);assert.equal((await call("google","/api/auth/google/status")).status,403);
  assert.equal((await call("","/api/portal",{action:"login",args:{email:emails.state,password:pw}})).status,401);

@@ -4,6 +4,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {hashToken,passwordHash,makeToken,sqlPool,logAudit,toPerson} from "@/server/db/server";
 import {requestSource,takeRequestBudget} from "@/server/db/request-limit";
 import {SESSION_COOKIE} from "@/server/portal/responses";
+import {requestAccess} from "@/server/portal/access-requests";
 import {startSession} from "@/server/portal/start-session";
 import {googleUrl} from "@/server/modules/speakers/config";
 import {googleClaims} from "@/server/modules/speakers/google-auth";
@@ -23,13 +24,13 @@ export function startLogin(){
  const state=LOGIN_STATE+randomBytes(32).toString("base64url"),verifier=randomBytes(32).toString("base64url"),nonce=randomBytes(32).toString("base64url");
  const url=new URL(googleUrl("auth"));
  // Only identity is asked for here. Permission to send email belongs to the mailbox connection.
- url.search=new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID!,redirect_uri:process.env.GOOGLE_REDIRECT_URI!,response_type:"code",scope:"openid email",prompt:"select_account",state,nonce,code_challenge:createHash("sha256").update(verifier).digest("base64url"),code_challenge_method:"S256"}).toString();
+ url.search=new URLSearchParams({client_id:process.env.GOOGLE_CLIENT_ID!,redirect_uri:process.env.GOOGLE_REDIRECT_URI!,response_type:"code",scope:"openid email profile",prompt:"select_account",state,nonce,code_challenge:createHash("sha256").update(verifier).digest("base64url"),code_challenge_method:"S256"}).toString();
  const res=NextResponse.redirect(url);
  res.cookies.set(LOGIN_COOKIE,JSON.stringify({state,verifier,nonce}),{httpOnly:true,secure,sameSite:"lax",maxAge:600,path:"/api/auth/google"});
  res.headers.set("Cache-Control","no-store");
  return res;
 }
-/** Signs in an account an administrator already created. It never creates one. */
+/** Signs in a person an administrator already added. Anyone else only gets a request that waits for approval. */
 export async function completeLogin(req:NextRequest){
  if(!googleLoginEnabled())return finishLogin(req,"unavailable");
  const code=req.nextUrl.searchParams.get("code"),state=req.nextUrl.searchParams.get("state");
@@ -51,9 +52,15 @@ export async function completeLogin(req:NextRequest){
    await client.query("BEGIN");
    const u=(await client.query("SELECT u.*,o.status AS org_status FROM users u LEFT JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1 FOR UPDATE OF u",[claims.email])).rows[0];
    const refuse=async(why:string)=>{await client.query("ROLLBACK");return finishLogin(req,why);};
-   // One answer for every reason, so this can't be used to find out about accounts.
-   if(!u||u.status!=="active"||!u.verified||u.organization_id&&u.org_status!=="active")return await refuse("no_account");
-   if(u.role==="platform_admin")return await refuse("use_password");
+   if(!u){
+    // Nobody can be approved before there is a website admin.
+    if(!(await client.query("SELECT 1 FROM users WHERE role='platform_admin' AND status='active'")).rowCount)return await refuse("no_account");
+    const outcome=await requestAccess(client,claims);
+    await client.query("COMMIT");return finishLogin(req,outcome);
+   }
+   // Google has shown this person owns the address, so it is fine to tell them about their own account.
+   if(!u.verified)return await refuse("requested");
+   if(u.status!=="active"||u.organization_id&&u.org_status!=="active")return await refuse("no_account");
    if(u.google_sub&&u.google_email===claims.email&&u.google_sub!==claims.sub)return await refuse("different_account");
    if(u.google_sub!==claims.sub||u.google_email!==claims.email){
     await client.query("UPDATE users SET google_sub=$2,google_email=$3 WHERE id=$1",[u.id,claims.sub,claims.email]);

@@ -186,7 +186,7 @@ export async function POST(req:NextRequest){
      if(!validDisplayName(fullName)||!validWorkEmail(newEmail)||phone&&phone!==target.phone&&!validPhone(phone))return fail("Enter a valid employee name, work email and phone");
      const domain=newEmail.split("@")[1];
      const valid=await client.query("SELECT 1 FROM organization_domains WHERE organization_id=$1 AND domain=$2",[org,domain]);
-     if(!valid.rowCount)return fail("Use an approved company email domain",403);
+     if(!valid.rowCount&&newEmail!==target.email)return fail("Use an approved company email domain",403);
      const destinationState=a.target_state_id===undefined?target.state_id:txt(a.target_state_id)||null;
      const destinationBranch=adminAction?null:a.target_branch_id===undefined?target.branch_id:txt(a.target_branch_id)||null;
      if(!destinationState||!canAssign(actor,targetLevel,{organization_id:org,country_code:country,state_id:destinationState,branch_id:destinationBranch}))return fail("Destination is outside your assigned scope",403);
