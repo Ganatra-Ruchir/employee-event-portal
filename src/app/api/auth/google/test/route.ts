@@ -14,17 +14,17 @@ export async function POST(req:NextRequest){
  if(!sameOrigin(req))return fail("Invalid request origin",403);
  const admin=await googleMailAdmin(req);
  if(!admin)return fail("Unauthorized",403);
- const db=sqlPool(),c=(await db.query("SELECT account_email FROM google_mail_connection WHERE id='primary'")).rows[0];
+ const db=sqlPool(),c=(await db.query("SELECT account_email FROM google_mail_connection WHERE id=$1",[admin.connection])).rows[0];
  if(!c)return fail("Connect a Google account first.");
  const to=testAddress(c.account_email);
  if(!to)return fail("Reconnect the Google account so the portal knows its address.");
- if(!await takeRequestBudget("google-test:"+admin.id,5,600))return fail("You've sent several tests. Try again in 10 minutes.",429);
+ if(!await takeRequestBudget("google-test:"+admin.user.id,5,600))return fail("You've sent several tests. Try again in 10 minutes.",429);
  const id=randomUUID();
  const client=await db.connect();
  try{
   await client.query("BEGIN");
-  await client.query("INSERT INTO speaker_email_jobs(id,recipient_email,dedupe_key,kind,priority) VALUES($1,$2,$3,'test',0)",[id,to,"test:"+id]);
-  await record(client,"queued",{jobId:id,actorId:admin.id},"Test email");
+  await client.query("INSERT INTO speaker_email_jobs(id,recipient_email,dedupe_key,kind,priority,connection_id) VALUES($1,$2,$3,'test',0,$4)",[id,to,"test:"+id,admin.connection]);
+  await record(client,"queued",{jobId:id,actorId:admin.user.id},"Test email");
   await client.query("COMMIT");
  }catch(e){await client.query("ROLLBACK").catch(()=>{});console.error("Test email queue error",e);return fail("The test could not be queued.",503);}finally{client.release();}
  try{

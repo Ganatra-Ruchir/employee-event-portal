@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
     JSON.stringify({
       state,
       verifier,
-      adminId: admin.id
+      adminId: admin.user.id
     }),
     {
       httpOnly: true,

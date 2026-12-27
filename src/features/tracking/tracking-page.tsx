@@ -4,9 +4,9 @@ import {AlertCircle,CheckCircle2,Clock3,Mail,MessageCircle,RefreshCw,Send,Thumbs
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import GmailConnection,{istTime} from "./gmail-connection";
 
-type Row={id:string;email:string;response:string;responded_at:string|null;speaker_name:string;speaker_company:string;event_id:string;event_title:string;event_status:string;starts_at:string;organization:string;state:string;email_status:string;last_error:string;next_try:string|null;sent_at:string|null};
+type Row={id:string;email:string;response:string;responded_at:string|null;speaker_name:string;speaker_company:string;event_id:string;event_title:string;event_status:string;starts_at:string;organization:string;state:string;email_status:string;last_error:string;next_try:string|null;sent_at:string|null;sender_ready:boolean};
 type Totals={total:number;sent:number;pending:number;failed:number;accepted:number;declined:number;awaiting:number;discussion:number};
-type MailState={enabled:boolean;connected:boolean;needsReconnect:boolean;usedToday:number;limit:number;testMode:boolean};
+type MailState={canConnect:boolean;enabled:boolean;connected:boolean;needsReconnect:boolean;usedToday:number;limit:number;testMode:boolean};
 type History={id:string;action:string;detail:string;created_at:string;kind:string|null;actor:string};
 type ActionName="send"|"retry"|"resend"|"revoke";
 const EMAIL:Record<string,[string,string]>={not_sent:["Not sent",""],queued:["Waiting","wait"],sending:["Sending","wait"],sent:["Accepted by Gmail","good"],failed:["Failed","bad"],uncertain:["Not confirmed","bad"],superseded:["Not sent",""]};
@@ -18,7 +18,7 @@ const istDay=(v:string)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata
 const none={search:"",event:"",company:"",state:"",email:"",response:"",from:"",to:""};
 function Badge({value,map}:{value:string;map:Record<string,[string,string]>}){const [label,tone]=map[value]||[value,""];return <span className={"tr-badge "+tone}>{label}</span>;}
 
-export default function TrackingPage({root}:{root:boolean}){
+export default function TrackingPage(){
  const confirm=useConfirm();
  const [data,setData]=useState<{rows:Row[];totals:Totals;mail:MailState;truncated:boolean}|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
  const [filters,setFilters]=useState(none),[busy,setBusy]=useState(""),[note,setNote]=useState<[boolean,string]|null>(null),[history,setHistory]=useState<{row:Row;items:History[]|null;error:string}|null>(null);
@@ -55,9 +55,9 @@ export default function TrackingPage({root}:{root:boolean}){
   &&(!filters.email||(filters.email==="not_sent"?["not_sent","superseded"]:[filters.email]).includes(r.email_status))&&(!filters.response||r.response===filters.response)&&(!filters.from||Boolean(r.sent_at)&&istDay(r.sent_at!)>=filters.from)&&(!filters.to||Boolean(r.sent_at)&&istDay(r.sent_at!)<=filters.to));
  const filtered=Object.values(filters).some(Boolean);
  function buttons(row:Row){
-  const open=row.event_status==="published"&&Date.parse(row.starts_at)>Date.now()&&row.response!=="revoked",off=Boolean(busy)||!mail?.enabled||!mail.connected||mail.needsReconnect;
+  const open=row.event_status==="published"&&Date.parse(row.starts_at)>Date.now()&&row.response!=="revoked",off=Boolean(busy)||!mail?.enabled||!row.sender_ready;
   const action:[ActionName,string]|null=!open?null:row.email_status==="failed"&&row.response==="pending"?["retry","Retry"]:["not_sent","superseded","queued"].includes(row.email_status)&&row.response==="pending"?["send",row.email_status==="queued"?"Send now":"Send email"]:["sent","uncertain"].includes(row.email_status)&&["pending","discussion"].includes(row.response)?["resend","Resend"]:null;
-  return <div className="tr-row-actions">{action&&<button className="ep-button primary" disabled={off} title={off&&!busy?"Connect the Google account to send":undefined} onClick={()=>void act(row,action[0])}>{busy===row.id?"Working…":action[1]}</button>}
+  return <div className="tr-row-actions">{action&&<button className="ep-button primary" disabled={off} title={off&&!busy?mail?.enabled?"This company's sending email needs to be connected":"Email sending is switched off":undefined} onClick={()=>void act(row,action[0])}>{busy===row.id?"Working…":action[1]}</button>}
    <button className="ep-button secondary" onClick={()=>void openHistory(row)}>History</button>
    {row.response!=="revoked"&&row.event_status!=="cancelled"&&<button className="ep-button secondary" disabled={Boolean(busy)} onClick={()=>void act(row,"revoke")}>Revoke</button>}</div>;
  }
@@ -67,7 +67,7 @@ export default function TrackingPage({root}:{root:boolean}){
   <div className="ep-page-head"><div><h1>Tracking</h1><p>Speaker invitations, emails and answers. All times are India time.</p></div><button className="ep-button secondary" disabled={loading} onClick={()=>{setMailVersion(v=>v+1);void refresh();}}><RefreshCw size={16}/> {loading?"Refreshing…":"Refresh status"}</button></div>
   {error&&<div className="ep-error" role="alert">{error}{data?". Showing the last loaded information.":""}</div>}
   <div className="tr-kpis">{kpis.map(([label,value,Icon])=><div className="cc-kpi" key={label}><Icon size={20}/><strong>{value??"–"}</strong><span>{label}</span></div>)}</div>
-  {root?<GmailConnection version={mailVersion} onChange={()=>void refresh()}/>:mail&&(!mail.enabled||!mail.connected||mail.needsReconnect)&&<p className="tr-note bad"><AlertCircle size={18}/>{!mail.enabled?"Email sending is switched off. Invitations are saved but not sent.":"The sending account is not connected. Ask your platform administrator to connect it on this page."}</p>}
+  {mail?.canConnect?<GmailConnection version={mailVersion} onChange={()=>void refresh()}/>:mail&&(!mail.enabled||!mail.connected||mail.needsReconnect)&&<p className="tr-note bad"><AlertCircle size={18}/>{!mail.enabled?"Email sending is switched off. Invitations are saved but not sent.":"The sending account is not connected. Ask your country admin to connect the company email on this page."}</p>}
   {mail?.enabled&&mail.usedToday>=mail.limit&&<p className="tr-note bad"><AlertCircle size={18}/>Today&apos;s limit of {mail.limit} emails is used up. Waiting emails go out tomorrow.</p>}
   {note&&<p className={"tr-note "+(note[0]?"good":"bad")} role={note[0]?"status":"alert"}>{note[0]?<CheckCircle2 size={18}/>:<AlertCircle size={18}/>}{note[1]}</p>}
   <section className="ep-panel tr-list" aria-label="Speaker invitations" aria-busy={loading}>
@@ -85,6 +85,6 @@ export default function TrackingPage({root}:{root:boolean}){
    <p className="ep-hint">“Accepted by Gmail” means Gmail took the email for sending. It doesn&apos;t prove it was delivered or read.</p>
   </section>
   {history&&<dialog ref={dialog} className="evs-confirm tr-history" aria-labelledby="tr-history-title" onClose={()=>setHistory(null)}><div className="evs-confirm-head"><Mail size={22}/><h2 id="tr-history-title">{history.row.speaker_name}</h2><button type="button" aria-label="Close history" onClick={()=>dialog.current?.close()}><X size={18}/></button></div><p>{history.row.event_title}</p>
-   {history.error?<p className="ep-error" role="alert">{history.error}</p>:!history.items?<p role="status">Loading history…</p>:!history.items.length?<p>Nothing has happened yet.</p>:<ol>{history.items.map(h=><li key={h.id}><time dateTime={h.created_at}>{istTime(h.created_at)}</time><strong>{EVENTS[h.action]||(KIND[h.kind||""]||"Email")+" "+(HISTORY[h.action]||h.action)}{h.action==="answered"?": "+(RESPONSE[h.detail]?.[0]||h.detail):""}</strong><small>{[h.action==="answered"||h.action==="sent"?"":h.detail,h.action==="page_opened"?"Mail security scanners can also open links":"",h.actor?"by "+h.actor:""].filter(Boolean).join(" · ")}</small></li>)}</ol>}</dialog>}
+   {history.error?<p className="ep-error" role="alert">{history.error}</p>:!history.items?<p role="status">Loading history…</p>:!history.items.length?<p>Nothing has happened yet.</p>:<ol>{history.items.map(h=><li key={h.id}><time dateTime={h.created_at}>{istTime(h.created_at)}</time><strong>{EVENTS[h.action]||(KIND[h.kind||""]||"Email")+" "+(HISTORY[h.action]||h.action)}{h.action==="answered"?": "+(RESPONSE[h.detail]?.[0]||h.detail):""}</strong><small>{[h.action==="answered"||h.detail==="Accepted by Gmail"?"":h.detail,h.action==="page_opened"?"Mail security scanners can also open links":"",h.actor?"by "+h.actor:""].filter(Boolean).join(" · ")}</small></li>)}</ol>}</dialog>}
  </div>;
 }

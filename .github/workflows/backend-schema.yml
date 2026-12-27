@@ -43,6 +43,7 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/portal_test
           PORTAL_BACKEND_MODE: database
           PORTAL_V3_ENABLED: "true"
+          NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED: "true"
       - name: Test live HTTP endpoints and authentication rules
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/backend-api.log 2>&1 &
@@ -58,6 +59,7 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/portal_test
           PORTAL_BACKEND_MODE: database
           PORTAL_V3_ENABLED: "true"
+          NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED: "true"
           CI_FAKE_GOOGLE_URL: http://127.0.0.1:9557
           GOOGLE_CLIENT_ID: ci-client
           GOOGLE_CLIENT_SECRET: ci-secret

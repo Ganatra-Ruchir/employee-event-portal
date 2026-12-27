@@ -8,7 +8,7 @@ const address=process.env.CI_TEST_DATABASE_URL,target=new URL(address||"http://m
 if(process.env.CI!=="true"||!["127.0.0.1","localhost"].includes(target.hostname)||target.pathname!=="/portal_test")throw Error("Only a disposable localhost portal_test database is allowed");
 const base=process.env.CI_BASE_URL||"http://127.0.0.1:3000",fake=new URL(process.env.CI_FAKE_GOOGLE_URL),only=process.env.EMAIL_TEST_RECIPIENT;
 const db=new pg.Client({connectionString:address,ssl:false}),q=async(s,a)=>(await db.query(s,a)).rows;
-let sendMode="ok",tokenMode="ok",delay=0;const mails=[];
+let identity={};let sendMode="ok",tokenMode="ok",delay=0,refreshToken="refresh-secret",tokenFor="refresh-secret";const mails=[];
 const qp=s=>Buffer.from(s.replace(/=\r\n/g,"").replace(/=([0-9A-F]{2})/g,(_,h)=>String.fromCharCode(parseInt(h,16))),"latin1").toString("utf8");
 const decode=raw=>{const mime=Buffer.from(raw,"base64url").toString(),parts=mime.split(/--evs-[\w-]+/).map(p=>{const i=p.indexOf("quoted-printable\r\n\r\n");return i<0?"":qp(p.slice(i+20));});
  return {mime,to:/^To: (.*)$/m.exec(mime)[1].trim(),text:parts[1],html:parts[2],token:/token=([\w-]{43})/.exec(parts[1])?.[1]};};
@@ -16,14 +16,14 @@ const google=http.createServer((req,res)=>{const chunks=[];req.on("data",c=>chun
  const body=Buffer.concat(chunks).toString(),json=(s,b)=>{res.writeHead(s,{"Content-Type":"application/json"});res.end(JSON.stringify(b));};
  if(req.url==="/token"){
   const p=new URLSearchParams(body);
-  if(p.get("grant_type")==="authorization_code"){if(!p.get("code_verifier"))return json(400,{error:"invalid_grant"});const claims={iss:"https://accounts.google.com",aud:p.get("client_id"),exp:Date.now()/1000+600,email:"Sender@Example.org",email_verified:true};return json(200,{access_token:"a",refresh_token:"refresh-secret",scope:p.get("code")==="noscope"?"openid email":"openid email https://www.googleapis.com/auth/gmail.send",id_token:"h."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".s"});}
-  return tokenMode==="ok"?json(200,{access_token:"access"}):json(400,{error:"invalid_grant"});
+  if(p.get("grant_type")==="authorization_code"){if(!p.get("code_verifier"))return json(400,{error:"invalid_grant"});const claims={iss:"https://accounts.google.com",aud:p.get("client_id"),exp:Date.now()/1000+600,email:"Sender@Example.org",email_verified:true,sub:"g-sender",...identity};return json(200,{access_token:"a",refresh_token:refreshToken,scope:p.get("code")==="noscope"?"openid email":"openid email https://www.googleapis.com/auth/gmail.send",id_token:"h."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".s"});}
+  return tokenMode==="ok"||p.get("refresh_token")!==tokenFor?json(200,{access_token:"access:"+p.get("refresh_token")}):json(400,{error:"invalid_grant"});
  }
  if(req.url==="/revoke")return json(200,{});
  if(delay)await new Promise(r=>setTimeout(r,delay));
  if(sendMode==="drop"){mails.push(decode(JSON.parse(body).raw));return req.socket.destroy();}
  if(sendMode!=="ok")return json(Number(sendMode),{error:{errors:[{reason:"x"}]}});
- mails.push(decode(JSON.parse(body).raw));json(200,{id:"gmail-"+mails.length});
+ mails.push({...decode(JSON.parse(body).raw),access:req.headers.authorization});json(200,{id:"gmail-"+mails.length});
 });}).listen(Number(fake.port),"127.0.0.1");
 const cookies={};
 async function call(who,path,body,method){const r=await fetch(base+path,{method:method||(body?"POST":"GET"),redirect:"manual",headers:{Origin:base,...(body?{"Content-Type":"application/json"}:{}),...(cookies[who]?{Cookie:"elixir_session="+cookies[who]}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,headers:r.headers,body:await r.json().catch(()=>null)};}
@@ -53,10 +53,10 @@ try{
  pass("all roles sign in with email and password");
 
  // Google connection
- for(const who of ["country","state","employee",""])for(const p of ["connect","status"])assert.equal((await call(who,"/api/auth/google/"+p)).status,403);
- assert.equal((await call("country","/api/auth/google/disconnect",{})).status,403);assert.equal((await call("country","/api/auth/google/test",{})).status,403);
- async function connect(code="good",tamper=false){const r=await call("root","/api/auth/google/connect"),to=new URL(r.headers.get("location")),jar=/google_mail_oauth=([^;]+)/.exec(r.headers.get("set-cookie"))[1];assert.equal(to.searchParams.get("scope"),"openid email https://www.googleapis.com/auth/gmail.send");
-  const back=await fetch(base+"/api/auth/google/callback?code="+code+"&state="+(tamper?"wrong":to.searchParams.get("state")),{redirect:"manual",headers:{Cookie:"elixir_session="+cookies.root+"; google_mail_oauth="+jar}});return new URL(back.headers.get("location")).searchParams.get("google");}
+ for(const who of ["state","employee",""])for(const p of ["connect","status"])assert.equal((await call(who,"/api/auth/google/"+p)).status,403);
+ for(const p of ["disconnect","test"])assert.equal((await call("state","/api/auth/google/"+p,{})).status,403);
+ async function connect(code="good",tamper=false,who="root"){const r=await call(who,"/api/auth/google/connect"),to=new URL(r.headers.get("location")),jar=/google_mail_oauth=([^;]+)/.exec(r.headers.get("set-cookie"))[1];assert.equal(to.searchParams.get("scope"),"openid email https://www.googleapis.com/auth/gmail.send");
+  const back=await fetch(base+"/api/auth/google/callback?code="+code+"&state="+(tamper?"wrong":to.searchParams.get("state")),{redirect:"manual",headers:{Cookie:"elixir_session="+cookies[who]+"; google_mail_oauth="+jar}});return new URL(back.headers.get("location")).searchParams.get("google");}
  assert.equal((await call("root","/api/auth/google/status")).body.connected,false);
  assert.equal(await connect("good",true),"invalid_state");assert.equal(await connect("noscope"),"permission_missing");assert.equal(await connect(),"connected");
  let status=(await call("root","/api/auth/google/status")).body;assert.equal(status.email,"sender@example.org");assert(!JSON.stringify(status).includes("refresh"));
@@ -123,7 +123,7 @@ try{
  // Failures
  const one=async(extra={})=>{const e=make(org,{speakers:[speaker("f1",{invitationEmail:only,...extra})]});assert.equal((await save("country",e)).status,200);return e;};
  const blocked=await one({invitationEmail:"stranger@example.net"});await cron();assert.equal((await jobs(blocked.id))[0].status,"queued");assert(!mails.some(x=>x.to==="stranger@example.net"));pass("test mode keeps restricted recipients queued without sending");
- const used=async()=>(await q("SELECT used FROM email_daily_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date"))[0]?.used||0;let u=await used();
+ const used=async()=>(await q("SELECT used FROM email_sender_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date"))[0]?.used||0;let u=await used();
  sendMode="429";const temp=await one();let tj=await until("retry",async()=>(await jobs(temp.id)).find(x=>x.status==="queued"&&x.attempts===1));assert(new Date(tj.available_at)>Date.now()+6e4);await until("refund",async()=>await used()===u);
  sendMode="ok";await cron();assert.equal((await jobs(temp.id))[0].status,"queued");await q("UPDATE speaker_email_jobs SET available_at=now() WHERE id=$1",[tj.id]);await cron();assert.equal((await jobs(temp.id))[0].status,"sent");pass("temporary failure backs off, refunds the quota, then sends");
  sendMode="400";const bad=await one();assert.equal((await settled(bad.id))[0].status,"failed");sendMode="ok";assert.equal((await act("country",(await inv(bad.id)).id,"retry")).body.ok,true);assert.equal((await jobs(bad.id))[0].status,"sent");pass("refused email fails, retry sends it");
@@ -147,10 +147,10 @@ try{
  const beforeTestCron=mails.length;await cron();assert.equal((await q("SELECT status FROM speaker_email_jobs WHERE id=$1",[testJob]))[0].status,"queued");assert.equal(mails.length,beforeTestCron);
  await q("UPDATE speaker_email_jobs SET created_at=now()-interval '6 minutes' WHERE id=$1",[testJob]);await cron();assert.equal((await q("SELECT status FROM speaker_email_jobs WHERE id=$1",[testJob]))[0].status,"superseded");pass("scheduled worker never sends test jobs");
  // Stale reservations must refund the original India-time day, not today.
- const staleTest=randomUUID();await q("INSERT INTO email_daily_usage(day,used) VALUES((now() AT TIME ZONE 'Asia/Kolkata')::date-1,7) ON CONFLICT(day) DO UPDATE SET used=7");
- await q("INSERT INTO speaker_email_jobs(id,recipient_email,dedupe_key,kind,status,locked_at,attempts) VALUES($1,$2,$1,'test','sending',now()-interval '1 day',1)",[staleTest,only]);const todayBefore=await used();await cron();
- assert.equal((await q("SELECT used FROM email_daily_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date-1"))[0].used,6);assert.equal(await used(),todayBefore);
- await q("DELETE FROM email_daily_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date-1");pass("recovery refunds the actual reservation day");
+ const staleTest=randomUUID();await q("INSERT INTO email_sender_usage(day,sender,used) VALUES((now() AT TIME ZONE 'Asia/Kolkata')::date-1,'sender@example.org',7) ON CONFLICT(day,sender) DO UPDATE SET used=7");
+ await q("INSERT INTO speaker_email_jobs(id,recipient_email,dedupe_key,kind,status,locked_at,attempts,sender) VALUES($1,$2,$1,'test','sending',now()-interval '1 day',1,'sender@example.org')",[staleTest,only]);const todayBefore=await used();await cron();
+ assert.equal((await q("SELECT used FROM email_sender_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date-1"))[0].used,6);assert.equal(await used(),todayBefore);
+ await q("DELETE FROM email_sender_usage WHERE day=(now() AT TIME ZONE 'Asia/Kolkata')::date-1");pass("recovery refunds the actual reservation day");
  // Cancellation jobs can still reach speakers if their event start passed while queued.
  const late=await one();await settled(late.id);await q("DELETE FROM google_mail_connection");
  assert.equal((await call("country","/api/portal",{action:"cancelEvent",args:{eventId:late.id,reason:"Late cancellation"}})).status,200);
@@ -175,12 +175,50 @@ try{
  const blank=await one();await settled(blank.id);assert.equal((await save("country",{...blank,speakers:[speaker("f1",{invitationEmail:""})]})).status,409);pass("clearing an emailed address says to revoke first");
 
  // Daily limit with several workers at once
- await q("UPDATE email_daily_usage SET used=97");const many=make(org,{speakers:Array.from({length:8},(_,i)=>speaker("q"+i,{invitationEmail:only}))});const n5=mails.length;delay=60;await save("country",many);await Promise.all([cron(),cron(),cron(),cron()]);
+ await q("UPDATE email_sender_usage SET used=97");const many=make(org,{speakers:Array.from({length:8},(_,i)=>speaker("q"+i,{invitationEmail:only}))});const n5=mails.length;delay=60;await save("country",many);await Promise.all([cron(),cron(),cron(),cron()]);
  await until("limit",async()=>await used()===100&&!(await jobs(many.id)).some(x=>x.status==="sending"));delay=0;assert.equal(mails.length,n5+3);assert.equal((await jobs(many.id)).filter(x=>x.status==="queued").length,5);
- await q("UPDATE email_daily_usage SET day=day-1");await cron();await until("next day",async()=>(await jobs(many.id)).every(x=>x.status==="sent"));assert.equal(mails.length,n5+8);pass("4 workers together stop at exactly 100, the rest go out next day");
+ await q("UPDATE email_sender_usage SET day=day-1");await cron();await until("next day",async()=>(await jobs(many.id)).every(x=>x.status==="sent"));assert.equal(mails.length,n5+8);pass("4 workers together stop at exactly 100, the rest go out next day");
  assert.equal((await fetch(base+"/api/cron/email-worker")).status,401);assert.equal((await fetch(base+"/api/cron/email-worker",{headers:{Authorization:"Bearer wrong"}})).status,401);
  const totals=(await call("country","/api/speaker-tracking")).body;assert.equal(totals.totals.total,totals.rows.length);
  assert.equal((await call("root","/api/auth/google/disconnect",{})).status,200);assert.equal((await q("SELECT 1 FROM google_mail_connection")).length,0);pass("worker needs its secret, disconnect removes the saved access");
+ // One mailbox per company. State admins never connect anything.
+ await q("DELETE FROM email_sender_usage");const sentBy=async s=>(await q("SELECT used FROM email_sender_usage WHERE sender=$1",[s]))[0]?.used||0;
+ const theirs=async o=>{const e=make(o,{speakers:[speaker("c1",{invitationEmail:only})],...(o===org?{stateId:states[org+"IN"]}:{})});assert.equal((await save(o===org?"state":"rival",e)).status,200);return e;};
+ await connect();let own=(await call("country","/api/auth/google/status")).body;assert.equal(own.connected,false);assert.equal(own.portalSends,true);assert.equal(own.email,null);assert(!JSON.stringify(own).includes(only)&&!JSON.stringify(own).includes("sender@example.org"));
+ identity={email:"events@horizon.example",sub:"g-horizon"};refreshToken="company-refresh";assert.equal(await connect("good",false,"country"),"connected");identity={};refreshToken="refresh-secret";
+ own=(await call("country","/api/auth/google/status")).body;assert.equal(own.email,"events@horizon.example");assert.equal((await call("nepal","/api/auth/google/status")).body.email,"events@horizon.example");
+ assert.equal((await call("rival","/api/auth/google/status")).body.connected,false);assert.equal((await call("root","/api/auth/google/status")).body.email,"sender@example.org");
+ const mine=await theirs(org);await settled(mine.id);assert(/<events@horizon\.example>/.test(mails.at(-1).mime));assert.equal(mails.at(-1).access,"Bearer access:company-refresh");
+ const rivals=await theirs(other);await settled(rivals.id);assert(/<sender@example\.org>/.test(mails.at(-1).mime));assert.equal(mails.at(-1).access,"Bearer access:refresh-secret");
+ assert.equal(await sentBy("events@horizon.example"),1);assert.equal(await sentBy("sender@example.org"),1);
+ assert((await call("state","/api/speaker-tracking/"+(await inv(mine.id)).id)).body.rows.some(r=>r.action==="sent"&&r.detail==="From events@horizon.example"));
+ assert.equal((await call("state","/api/speaker-tracking")).body.mail.canConnect,false);assert.equal((await call("country","/api/auth/google/test",{})).status,200);assert(/<events@horizon\.example>/.test(mails.at(-1).mime));
+ pass("a state admin's invitation goes out from the company mailbox, other companies keep the portal's");
+ await q("UPDATE email_sender_usage SET used=100 WHERE sender='events@horizon.example'");const capped=await theirs(org),free=await theirs(other);await settled(free.id);await cron();assert.equal((await jobs(capped.id))[0].status,"queued");pass("one company's daily limit doesn't stop another company");
+ await q("DELETE FROM email_sender_usage");tokenMode="revoked";tokenFor="company-refresh";const count=mails.length;await cron();
+ assert.equal((await call("country","/api/auth/google/status")).body.needsReconnect,true);assert.equal((await call("root","/api/auth/google/status")).body.needsReconnect,false);assert.equal((await jobs(capped.id))[0].status,"queued");assert.equal(mails.length,count);
+ assert.equal((await act("state",(await inv(capped.id)).id,"send")).status,409);assert.equal((await row(capped.id)).sender_ready,false);const still=await theirs(other);await settled(still.id);
+ pass("a company mailbox that lost access waits, never uses another address and stops nobody else");
+ tokenMode="ok";assert.equal((await call("nepal","/api/auth/google/disconnect",{})).status,200);assert.equal((await q("SELECT id FROM google_mail_connection")).map(x=>x.id).join(),"primary");await cron();await settled(capped.id);assert(/<sender@example\.org>/.test(mails.at(-1).mime));pass("after disconnecting, the portal mailbox sends for that company");
+
+ // Signing in with Google
+ async function google(claims={},{tamper=false,badNonce=false}={}){
+  const start=await fetch(base+"/api/auth/google/login",{redirect:"manual"}),to=new URL(start.headers.get("location")),jar=/google_login_oauth=([^;]+)/.exec(start.headers.get("set-cookie"))[1];
+  assert.equal(to.searchParams.get("scope"),"openid email");identity={email:emails.state,sub:"g-state",hd:"ci.example",nonce:badNonce?"x":to.searchParams.get("nonce"),...claims};
+  const back=await fetch(base+"/api/auth/google/callback?code=good&state="+(tamper?"login.wrong":to.searchParams.get("state")),{redirect:"manual",headers:{Cookie:"google_login_oauth="+jar}});identity={};
+  const set=back.headers.get("set-cookie")||"";return {problem:/google_login_result=([a-z_]+)/.exec(set)?.[1]||null,session:/elixir_session=([^;]+)/.exec(set)?.[1]||null,to:new URL(back.headers.get("location"))};}
+ await q("UPDATE users SET must_change_password=true,v3_temporary_password_expires_at=now()-interval '1 hour' WHERE id=$1",[ids.state]);
+ for(const [why,claims,opt] of [["expired",{},{tamper:true}],["failed",{},{badNonce:true}],["failed",{email_verified:false}],["failed",{aud:"someone-else"}],["not_google_hosted",{hd:undefined}],["no_account",{email:"nobody@ci.example"}],["use_password",{email:emails.root}]]){const g=await google(claims,opt);assert.equal(g.problem,why);assert.equal(g.session,null);assert.equal(g.to.searchParams.get("auth"),"login");}
+ assert.equal((await q("SELECT 1 FROM users WHERE email='nobody@ci.example'")).length,0);
+ pass("Google sign-in refuses forged, unverified, unknown and platform admin accounts, and creates nobody");
+ const good=await google();assert.equal(good.problem,null);assert.equal(good.to.pathname,"/");cookies.google=good.session;
+ const me=await call("google","/api/speaker-tracking");assert.equal(me.status,200);assert.equal(me.body.mail.canConnect,false);assert.equal((await call("google","/api/auth/google/status")).status,403);
+ assert.equal((await call("","/api/portal",{action:"login",args:{email:emails.state,password:pw}})).status,401);
+ pass("a state admin signs in with Google, keeps the same permissions, and the temporary password stops working");
+ assert.equal((await google({sub:"g-other"})).problem,"different_account");assert.equal((await google()).problem,null);
+ await q("UPDATE users SET status='suspended' WHERE id=$1",[ids.state]);assert.equal((await google()).problem,"no_account");await q("UPDATE users SET status='active' WHERE id=$1",[ids.state]);
+ assert.equal((await call("","/api/portal",{action:"login",args:{email:emails.country,password:pw}})).status,200);
+ pass("a different Google account or a suspended person is refused, passwords still work");
  console.log("ALL EMAIL CHECKS PASSED");
 }catch(e){console.error("FAILED",e.stack?.split("\n").slice(0,6).join("\n"));process.exitCode=1;}
 finally{google.close();google.closeAllConnections();await db.end();}

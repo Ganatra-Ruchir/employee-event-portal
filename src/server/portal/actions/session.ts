@@ -1,8 +1,9 @@
 /** Signing in and out. */
 import {NextRequest} from "next/server";
 import {requestSource, takeRequestBudget, clearRequestBudget} from "@/server/db/request-limit";
-import {sqlPool, passwordValid, makeToken, hashToken, passwordDecoy, toPerson} from "@/server/db/server";
+import {sqlPool, passwordValid, hashToken, passwordDecoy, toPerson} from "@/server/db/server";
 import {SESSION_COOKIE, error, ok, text} from "@/server/portal/responses";
+import {startSession} from "@/server/portal/start-session";
 import {getSnapshot} from "@/server/portal/snapshot-response";
 
 export async function login(req:NextRequest,args:Record<string,unknown>){
@@ -21,11 +22,9 @@ export async function login(req:NextRequest,args:Record<string,unknown>){
    }
    await clearRequestBudget(pair);
    await pool.query("DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at<now() ORDER BY expires_at LIMIT 100)");
-   const token=makeToken();
-   await pool.query("WITH reset AS (UPDATE users SET failed_attempts=0,locked_until=null WHERE id=$2) INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '7 days')",[hashToken(token),u.id]);
    // The portal data comes back with the login response, so the browser doesn't need a second request.
    const res=await getSnapshot(toPerson(u));
-   res.cookies.set(SESSION_COOKIE,token,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/",maxAge:604800});
+   await startSession(pool,u.id,res);
    return res;
 }
 /** Signing out must work even if the session already expired, or the person is stuck in the app. */

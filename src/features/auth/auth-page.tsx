@@ -4,6 +4,7 @@ import {ArrowLeft, ArrowRight} from "lucide-react";
 import {DEMO_PASSWORD} from "@/lib/portal-model";
 import type {PortalData} from "@/lib/portal-model";
 import {EventArtwork} from "@/features/events/event-artwork";
+import {GoogleSignIn,googleSignIn} from "@/features/auth/google-sign-in";
 import {Action, FormRow} from "@/components/ui/form-controls";
 
 type AuthView="login"|"signup"|"verify"|"forgot";
@@ -38,6 +39,7 @@ export function AuthPage({data,onLogin,onSignup,onVerified,onReset,remoteMode=fa
         <h1>{mode==="login"?"Sign in to your events":mode==="signup"?"Join your team":mode==="forgot"?(remoteMode?"Forgot your password?":"Reset your demo password"):"Verify your demo email"}</h1>
         <p className="ep-subtle">{mode==="login"?"Discover events, manage your registrations and bring your team together.":mode==="signup"?"Use your work email. We'll find your organization from its domain.":mode==="forgot"?(remoteMode?"Your password can be reset by an administrator. They give you a temporary password, and you choose a new one when you sign in.":"This prototype can reset a demo password locally. No email is sent."):"Confirm your sample account to continue. Verification is simulated in this browser."}</p>
       </div>
+      {mode==="login"&&remoteMode&&googleSignIn&&<GoogleSignIn/>}
       {mode==="forgot"&&remoteMode?<div className="ep-verify-content">
         <ol className="ep-steps"><li><strong>Employees:</strong> ask your company&apos;s event admin to reset your password from their People page.</li><li><strong>Company admins:</strong> ask the Elixir Foundation platform team to reset it from Companies.</li><li>Sign in with the temporary password, then set a new one.</li></ol>
       </div>:mode==="verify"?<div className="ep-verify-content">

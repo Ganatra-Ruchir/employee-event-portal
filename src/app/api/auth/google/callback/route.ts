@@ -3,10 +3,14 @@ import { runEmailWorkerQuietly } from "@/server/workers/email-worker";
 import { googleMailAdmin } from "@/server/modules/speakers/google-auth";
 import { encryptToken } from "@/server/modules/speakers/token-encryption";
 import { googleUrl } from "@/server/modules/speakers/config";
-import { idTokenEmail } from "@/server/modules/speakers/google-auth";
+import { googleClaims } from "@/server/modules/speakers/google-auth";
+import { completeLogin, LOGIN_STATE } from "@/server/modules/speakers/google-login";
 import { logAudit, sqlPool } from "@/server/db/server";
 
+/** Google returns here for both signing in and connecting a mailbox; `state` says which one was started. */
 export async function GET(req: NextRequest) {
+  if (req.nextUrl.searchParams.get("state")?.startsWith(LOGIN_STATE)) return completeLogin(req);
+
   const admin = await googleMailAdmin(req);
 
   if (!admin) {
@@ -59,7 +63,7 @@ export async function GET(req: NextRequest) {
 
     if (
       saved.state !== state ||
-      saved.adminId !== admin.id ||
+      saved.adminId !== admin.user.id ||
       typeof saved.verifier !== "string"
     ) {
       return finish("invalid_state");
@@ -106,7 +110,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Received directly from Google over HTTPS, so its claims can be trusted once checked.
-    const email = idTokenEmail(data.id_token, clientId);
+    const email = googleClaims(data.id_token, clientId)?.email;
     if (!email) return finish("identity_missing");
 
     const encrypted = encryptToken(data.refresh_token);
@@ -116,8 +120,8 @@ export async function GET(req: NextRequest) {
       await client.query("BEGIN");
       await client.query(
       `INSERT INTO google_mail_connection
-       (id, encrypted_refresh_token, connected_by, account_email)
-       VALUES ('primary', $1, $2, $3)
+       (id, encrypted_refresh_token, connected_by, account_email, organization_id)
+       VALUES ($4, $1, $2, $3, $5)
        ON CONFLICT (id) DO UPDATE SET
        encrypted_refresh_token = EXCLUDED.encrypted_refresh_token,
        connected_by = EXCLUDED.connected_by,
@@ -126,9 +130,9 @@ export async function GET(req: NextRequest) {
        last_error = '',
        last_error_at = NULL,
        updated_at = now()`,
-      [encrypted, admin.id, email]
+      [encrypted, admin.user.id, email, admin.connection, admin.organizationId]
     );
-      await logAudit(client, admin, "google_mail.connect");
+      await logAudit(client, admin.user, "google_mail.connect", admin.connection);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});

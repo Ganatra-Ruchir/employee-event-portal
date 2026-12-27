@@ -16,6 +16,7 @@ const FROM=`FROM speaker_invitations i JOIN events e ON e.id=i.event_id JOIN org
  LEFT JOIN v3_states st ON st.id=e.payload->>'stateId' AND st.organization_id=e.organization_id
  LEFT JOIN LATERAL (SELECT status,sent_at,last_error,available_at FROM speaker_email_jobs j WHERE invitation_id=i.id AND kind='invitation' AND ${CURRENT_ADDRESS} ORDER BY (status='superseded'),created_at DESC,id LIMIT 1) j ON true
  LEFT JOIN LATERAL (SELECT max(sent_at) AS sent_at FROM speaker_email_jobs j WHERE invitation_id=i.id AND kind='invitation' AND status='sent' AND ${CURRENT_ADDRESS}) s ON true
+ LEFT JOIN google_mail_connection own ON own.organization_id=e.organization_id LEFT JOIN google_mail_connection shared ON shared.id='primary'
  WHERE ${SCOPE_SQL}`;
 export async function GET(req:NextRequest){
  const scope=await trackingScope(req);
@@ -23,13 +24,13 @@ export async function GET(req:NextRequest){
  try{
   const db=sqlPool();
   const [rows,totals,mail]=await Promise.all([
-   db.query(`SELECT i.id,i.recipient_email AS email,i.response,i.responded_at,i.speaker_name,i.speaker_company,i.created_at,e.id AS event_id,e.title AS event_title,e.status AS event_status,e.starts_at,o.name AS organization,COALESCE(st.name,'') AS state,COALESCE(j.status,'not_sent') AS email_status,COALESCE(j.last_error,'') AS last_error,CASE WHEN j.status='queued' THEN j.available_at END AS next_try,s.sent_at ${FROM} ORDER BY i.created_at DESC,i.id LIMIT ${LIMIT}`,scope.args),
+   db.query(`SELECT i.id,i.recipient_email AS email,i.response,i.responded_at,i.speaker_name,i.speaker_company,i.created_at,e.id AS event_id,e.title AS event_title,e.status AS event_status,e.starts_at,o.name AS organization,COALESCE(st.name,'') AS state,COALESCE(j.status,'not_sent') AS email_status,COALESCE(j.last_error,'') AS last_error,CASE WHEN j.status='queued' THEN j.available_at END AS next_try,s.sent_at,CASE WHEN own.id IS NOT NULL THEN NOT own.needs_reconnect ELSE COALESCE(NOT shared.needs_reconnect,false) END AS sender_ready ${FROM} ORDER BY i.created_at DESC,i.id LIMIT ${LIMIT}`,scope.args),
    db.query(`SELECT count(*)::int AS total,count(*) FILTER (WHERE s.sent_at IS NOT NULL)::int AS sent,count(*) FILTER (WHERE j.status IN ('queued','sending'))::int AS pending,count(*) FILTER (WHERE j.status='failed')::int AS failed,count(*) FILTER (WHERE i.response='accepted')::int AS accepted,count(*) FILTER (WHERE i.response='declined')::int AS declined,count(*) FILTER (WHERE i.response='pending' AND s.sent_at IS NOT NULL)::int AS awaiting,count(*) FILTER (WHERE i.response='discussion')::int AS discussion ${FROM}`,scope.args),
-   mailSummary()
+   mailSummary(scope.root?null:scope.user.companyId)
   ]);
   // Opening Tracking also moves along anything still waiting.
   if(mail.enabled&&mail.due>0&&mail.connection&&!mail.connection.needs_reconnect&&mail.usedToday<mail.limit)after(runEmailWorkerQuietly);
-  return reply({rows:rows.rows,totals:totals.rows[0],truncated:totals.rows[0].total>LIMIT,mail:{enabled:mail.enabled,connected:Boolean(mail.connection),needsReconnect:Boolean(mail.connection?.needs_reconnect),usedToday:mail.usedToday,limit:mail.limit,testMode:Boolean(testRecipient())}});
+  return reply({rows:rows.rows,totals:totals.rows[0],truncated:totals.rows[0].total>LIMIT,mail:{canConnect:scope.root||scope.user.role==="company_admin",enabled:mail.enabled,connected:Boolean(mail.connection),needsReconnect:Boolean(mail.connection?.needs_reconnect),usedToday:mail.usedToday,limit:mail.limit,testMode:Boolean(testRecipient())}});
  }catch(e){console.error("Tracking load error",e);return reply({error:"Tracking could not be loaded"},503);}
 }
 class Refused extends Error {constructor(message:string,public status=409){super(message);}}
@@ -41,7 +42,9 @@ export async function POST(req:NextRequest){
  if(!body||typeof body.id!=="string"||body.id.length>120||hasNullByte(body)||!["send","retry","resend","revoke"].includes(String(body.action)))return reply({error:"Invalid request"},400);
  const action=String(body.action);
  // Read before taking a connection: needing a second one while holding the first can stall every request.
- const mail=await mailSummary(),client=await sqlPool().connect();
+ const company=(await sqlPool().query("SELECT e.organization_id AS id FROM speaker_invitations i JOIN events e ON e.id=i.event_id WHERE i.id=$5 AND "+SCOPE_SQL,[...scope.args,body.id])).rows[0]?.id;
+ if(!company)return reply({error:"Invitation not found"},404);
+ const mail=await mailSummary(company),client=await sqlPool().connect();
  let jobId:string|null=null;
  try{
   await client.query("BEGIN");
