@@ -6,7 +6,7 @@ import {googleSignIn} from "@/features/auth/google-sign-in";
 import {TemporaryPasswordField,newTemporaryPassword} from "@/features/accounts/temporary-password-field";
 type Geo={countries:{organization_id:string;code:string;name:string}[];states:{id:string;organization_id:string;country_code:string;name:string}[]};
 export type AccountKind="employee"|"state_admin"|"country_admin";
-const ROLES:Record<AccountKind,[string,string]>={employee:["employee","Employees can join events and see their own volunteering."],state_admin:["state admin","State admins run events and people for one state."],country_admin:["manager","Managers run events, mark attendance and add employees for their company."]};
+const ROLES:Record<AccountKind,[string,string]>={employee:["employee","Employees can join events and see their own volunteering."],state_admin:["state admin","State admins run events and people for one state."],country_admin:["manager","Managers run events, mark attendance and add employees for their company. The first manager is also the handler: the company's emails are sent from their Google address."]};
 /**
  * One short form: a name and an email are enough. The person signs in with the Google account of that email; a first
  * password is only for people without one. Company and location are worked out, and asked only when there's a real choice.

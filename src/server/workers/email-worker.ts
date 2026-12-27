@@ -11,7 +11,7 @@ import type {EmailKind} from "@/server/modules/speakers/email-content";
 import {createInvitationToken} from "@/server/modules/speakers/invitation-token";
 import {decryptToken} from "@/server/modules/speakers/token-encryption";
 import {eventRevision,record} from "@/server/modules/speakers/queue";
-import {JOB_CONNECTION,PORTAL_CONNECTION,connectionId,senderKey} from "@/server/modules/speakers/connections";
+import {JOB_CONNECTION,USABLE,connectionId,senderKey} from "@/server/modules/speakers/connections";
 import type {Connection} from "@/server/modules/speakers/connections";
 
 const ALLOWED_SQL="lower(COALESCE((SELECT recipient_email FROM speaker_invitations WHERE id=j.invitation_id AND j.kind='invitation'),(SELECT email FROM users WHERE id=j.user_id),j.recipient_email,''))";
@@ -170,13 +170,13 @@ async function sendFrom(connection:Connection,result:WorkerResult,{max,end,jobId
 }
 /** For use after a response has been sent: never throws, and stops well before the 60-second request limit. The scheduled run picks up anything left over. */
 export async function runEmailWorkerQuietly(){try{await runEmailWorker({budgetMs:25_000});}catch(e){console.error("Email worker error",e);}}
-/** The mailbox a company's emails go out from. `ownOnly` ignores the portal mailbox it would fall back to. */
-export async function mailSummary(organizationId:string|null,ownOnly=false){
- const db=sqlPool(),own=connectionId(organizationId);
- const connection=(await db.query("SELECT id,account_email,needs_reconnect,last_error,last_error_at,last_success_at,connected_at,updated_at FROM google_mail_connection WHERE id=$1 OR ($2::boolean AND id='primary') ORDER BY (id=$1) DESC LIMIT 1",[own,!ownOnly])).rows[0]||null;
+/** The company's mailbox, or no connection while its handler hasn't allowed sending. Without a company there is none. */
+export async function mailSummary(organizationId:string|null){
+ const db=sqlPool();
+ const connection=organizationId?(await db.query("SELECT own.id,own.account_email,own.needs_reconnect,own.last_error,own.last_error_at,own.last_success_at,own.connected_at,own.updated_at FROM google_mail_connection own WHERE own.id=$1 AND "+USABLE,[connectionId(organizationId)])).rows[0]||null:null;
  const [usage,waiting]=await Promise.all([
   db.query("SELECT used FROM email_sender_usage WHERE sender=$1 AND day="+TODAY,[connection?senderKey(connection):""]),
-  db.query("SELECT count(*)::int AS n,count(*) FILTER (WHERE available_at<=now() AND ($1::boolean OR  "+ALLOWED_SQL+"=$2))::int AS due FROM speaker_email_jobs j WHERE status='queued' AND kind<>'test' AND ("+JOB_CONNECTION+")=$3",[allRecipientsAllowed(),testRecipient()||"__no_recipient__",connection?.id||(ownOnly?own:PORTAL_CONNECTION)])
+  db.query("SELECT count(*)::int AS n,count(*) FILTER (WHERE available_at<=now() AND ($1::boolean OR  "+ALLOWED_SQL+"=$2))::int AS due FROM speaker_email_jobs j WHERE status='queued' AND kind<>'test' AND EXISTS (SELECT 1 FROM events e WHERE e.id=j.event_id AND e.organization_id=$3)",[allRecipientsAllowed(),testRecipient()||"__no_recipient__",organizationId||""])
  ]);
  return {connection,usedToday:Number(usage.rows[0]?.used||0),limit:dailyLimit(),waiting:waiting.rows[0].n as number,due:waiting.rows[0].due as number,enabled:sendingEnabled()};
 }

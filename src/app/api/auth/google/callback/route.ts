@@ -112,6 +112,7 @@ export async function GET(req: NextRequest) {
     // Received directly from Google over HTTPS, so its claims can be trusted once checked.
     const email = googleClaims(data.id_token, clientId)?.email;
     if (!email) return finish("identity_missing");
+    if (email !== admin.user.email.toLowerCase()) return finish("wrong_account");
 
     const encrypted = encryptToken(data.refresh_token);
 

@@ -25,6 +25,7 @@
  & .tr-table th{font-size:14px;color:var(--ink-2);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line-strong);white-space:nowrap}
  & .tr-table td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--ink)}
  & .tr-table small{display:block;margin-top:3px;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere;max-width:240px}
+ & .tr-handler{min-height:40px;max-width:100%;padding:7px 10px;border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:#fff;color:var(--ink);font-size:15px}
  & .tr-empty{padding:28px 0;text-align:center;color:var(--ink-2)}
  & dialog.tr-history{max-height:82vh;overflow:auto;width:min(540px,calc(100vw - 28px))}
  & .tr-history ol{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:14px}

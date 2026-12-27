@@ -47,22 +47,23 @@ try{
  await db.connect();
  for(const o of [org,other]){await q("INSERT INTO organizations(id,name) VALUES($1,$2)",[o,"CI Org "+o.slice(0,4)]);for(const c of ["IN","NP"]){await q("INSERT INTO v3_countries VALUES($1,$2,$3)",[o,c,c+" land"]);states[o+c]=randomUUID();await q("INSERT INTO v3_states VALUES($1,$2,$3,$4)",[states[o+c],o,c,"State "+c]);}}
  states.second=randomUUID();await q("INSERT INTO v3_states VALUES($1,$2,'IN','Second')",[states.second,org]);
- await person("root","platform_admin",null);await person("country","company_admin",org,"country_admin","IN",null);await person("state","employee",org,"state_admin","IN",states[org+"IN"]);await person("state2","employee",org,"state_admin","IN",states.second);
+ await person("root","platform_admin",null);await person("country","company_admin",org,"country_admin","IN",null,"sender@example.org");await person("state","employee",org,"state_admin","IN",states[org+"IN"]);await person("state2","employee",org,"state_admin","IN",states.second);
  await person("employee","employee",org,"employee","IN",states[org+"IN"],only);await person("nepal","company_admin",org,"country_admin","NP",null);await person("rival","company_admin",other,"country_admin","IN",null);
+ for(const [o,who] of [[org,"country"],[other,"rival"]])await q("UPDATE organizations SET mail_handler_id=$2 WHERE id=$1",[o,ids[who]]);
  for(const who of Object.keys(ids)){const r=await call("",  "/api/portal",{action:"login",args:{email:emails[who],password:pw}});assert.equal(r.status,200,who+" login "+JSON.stringify(r.body)?.slice(0,200));cookies[who]=/elixir_session=([^;]+)/.exec(r.headers.get("set-cookie"))[1];}
  pass("all roles sign in with email and password");
 
  // Google connection
- for(const who of ["state","employee",""])for(const p of ["connect","status"])assert.equal((await call(who,"/api/auth/google/"+p)).status,403);
+ for(const who of ["root","nepal","state","employee",""])for(const p of ["connect","status"])assert.equal((await call(who,"/api/auth/google/"+p)).status,403);
  for(const p of ["disconnect","test"])assert.equal((await call("state","/api/auth/google/"+p,{})).status,403);
- async function connect(code="good",tamper=false,who="root"){const r=await call(who,"/api/auth/google/connect"),to=new URL(r.headers.get("location")),jar=/google_mail_oauth=([^;]+)/.exec(r.headers.get("set-cookie"))[1];assert.equal(to.searchParams.get("scope"),"openid email https://www.googleapis.com/auth/gmail.send");
+ async function connect(code="good",tamper=false,who="country"){const r=await call(who,"/api/auth/google/connect"),to=new URL(r.headers.get("location")),jar=/google_mail_oauth=([^;]+)/.exec(r.headers.get("set-cookie"))[1];assert.equal(to.searchParams.get("scope"),"openid email https://www.googleapis.com/auth/gmail.send");
   const back=await fetch(base+"/api/auth/google/callback?code="+code+"&state="+(tamper?"wrong":to.searchParams.get("state")),{redirect:"manual",headers:{Cookie:"elixir_session="+cookies[who]+"; google_mail_oauth="+jar}});return new URL(back.headers.get("location")).searchParams.get("google");}
- assert.equal((await call("root","/api/auth/google/status")).body.connected,false);
+ assert.equal((await call("country","/api/auth/google/status")).body.connected,false);
  assert.equal(await connect("good",true),"invalid_state");assert.equal(await connect("noscope"),"permission_missing");assert.equal(await connect(),"connected");
- let status=(await call("root","/api/auth/google/status")).body;assert.equal(status.email,"sender@example.org");assert(!JSON.stringify(status).includes("refresh"));
+ let status=(await call("country","/api/auth/google/status")).body;assert.equal(status.email,"sender@example.org");assert(!JSON.stringify(status).includes("refresh"));
  assert(!(await q("SELECT encrypted_refresh_token t FROM google_mail_connection"))[0].t.includes("refresh-secret"));
  pass("Google connect, forged state, missing permission, verified address and encrypted token");
- const test=await call("root","/api/auth/google/test",{});assert.equal(test.status,200,JSON.stringify(test.body));assert.equal(mails.at(-1).to,only);pass("test email");
+ const test=await call("country","/api/auth/google/test",{});assert.equal(test.status,200,JSON.stringify(test.body));assert.equal(mails.at(-1).to,only);pass("test email");
 
  // Draft keeps the address privately, publish sends once
  const event=make(org,{status:"draft",speakers:[speaker("sp1",{invitationEmail:only.toUpperCase()})]});
@@ -128,8 +129,8 @@ try{
  sendMode="ok";await cron();assert.equal((await jobs(temp.id))[0].status,"queued");await q("UPDATE speaker_email_jobs SET available_at=now() WHERE id=$1",[tj.id]);await cron();assert.equal((await jobs(temp.id))[0].status,"sent");pass("temporary failure backs off, refunds the quota, then sends");
  sendMode="400";const bad=await one();assert.equal((await settled(bad.id))[0].status,"failed");sendMode="ok";assert.equal((await act("country",(await inv(bad.id)).id,"retry")).body.ok,true);assert.equal((await jobs(bad.id))[0].status,"sent");pass("refused email fails, retry sends it");
  sendMode="drop";const lost=await one();assert.equal((await settled(lost.id))[0].status,"uncertain");sendMode="ok";const n3=mails.length;await cron();assert.equal(mails.length,n3);assert.equal((await act("country",(await inv(lost.id)).id,"retry")).status,409);pass("unknown outcome is recorded and never retried automatically");
- tokenMode="revoked";const auth=await one();await until("reconnect flag",async()=>(await call("root","/api/auth/google/status")).body.needsReconnect);assert.equal((await jobs(auth.id))[0].status,"queued");assert.equal((await act("country",(await inv(auth.id)).id,"send")).status,409);
- tokenMode="ok";assert.equal(await connect(),"connected");await settled(auth.id);assert.equal((await jobs(auth.id))[0].status,"sent");assert.equal((await call("root","/api/auth/google/status")).body.needsReconnect,false);pass("lost Google access keeps emails waiting, reconnecting sends them");
+ tokenMode="revoked";const auth=await one();await until("reconnect flag",async()=>(await call("country","/api/auth/google/status")).body.needsReconnect);assert.equal((await jobs(auth.id))[0].status,"queued");assert.equal((await act("country",(await inv(auth.id)).id,"send")).status,409);
+ tokenMode="ok";assert.equal(await connect(),"connected");await settled(auth.id);assert.equal((await jobs(auth.id))[0].status,"sent");assert.equal((await call("country","/api/auth/google/status")).body.needsReconnect,false);pass("lost Google access keeps emails waiting, reconnecting sends them");
  const crash=await one();await settled(crash.id);const beforeCrash=await used();await q("UPDATE speaker_email_jobs SET status='sending',locked_at=now()-interval '9 minutes',send_started_at=NULL WHERE event_id=$1",[crash.id]);const n4=mails.length;await cron();assert.equal((await jobs(crash.id))[0].status,"sent");assert.equal(mails.length,n4+1);assert.equal(await used(),beforeCrash,"interrupted pre-send reservation must be refunded");
  await q("UPDATE speaker_email_jobs SET status='sending',locked_at=now()-interval '9 minutes',send_started_at=now()-interval '9 minutes' WHERE event_id=$1",[crash.id]);await cron();assert.equal((await jobs(crash.id))[0].status,"uncertain");assert.equal(mails.length,n4+1);pass("interrupted worker resumes only when Gmail was never called");
 
@@ -180,26 +181,34 @@ try{
  await q("UPDATE email_sender_usage SET day=day-1");await cron();await until("next day",async()=>(await jobs(many.id)).every(x=>x.status==="sent"));assert.equal(mails.length,n5+8);pass("4 workers together stop at exactly 100, the rest go out next day");
  assert.equal((await fetch(base+"/api/cron/email-worker")).status,401);assert.equal((await fetch(base+"/api/cron/email-worker",{headers:{Authorization:"Bearer wrong"}})).status,401);
  const totals=(await call("country","/api/speaker-tracking")).body;assert.equal(totals.totals.total,totals.rows.length);
- assert.equal((await call("root","/api/auth/google/disconnect",{})).status,200);assert.equal((await q("SELECT 1 FROM google_mail_connection")).length,0);pass("worker needs its secret, disconnect removes the saved access");
- // One mailbox per company. State admins never connect anything.
+ assert.equal((await call("country","/api/auth/google/disconnect",{})).status,200);assert.equal((await q("SELECT 1 FROM google_mail_connection")).length,0);pass("worker needs its secret, disconnect removes the saved access");
+ // Each company sends only from its handler's own address
  await q("DELETE FROM email_sender_usage");const sentBy=async s=>(await q("SELECT used FROM email_sender_usage WHERE sender=$1",[s]))[0]?.used||0;
  const theirs=async o=>{const e=make(o,{speakers:[speaker("c1",{invitationEmail:only})],...(o===org?{stateId:states[org+"IN"]}:{})});assert.equal((await save(o===org?"state":"rival",e)).status,200);return e;};
- await connect();let own=(await call("country","/api/auth/google/status")).body;assert.equal(own.connected,false);assert.equal(own.portalSends,true);assert.equal(own.email,null);assert(!JSON.stringify(own).includes(only)&&!JSON.stringify(own).includes("sender@example.org"));
- identity={email:"events@horizon.example",sub:"g-horizon"};refreshToken="company-refresh";assert.equal(await connect("good",false,"country"),"connected");identity={};refreshToken="refresh-secret";
- own=(await call("country","/api/auth/google/status")).body;assert.equal(own.email,"events@horizon.example");assert.equal((await call("nepal","/api/auth/google/status")).body.email,"events@horizon.example");
- assert.equal((await call("rival","/api/auth/google/status")).body.connected,false);assert.equal((await call("root","/api/auth/google/status")).body.email,"sender@example.org");
- const mine=await theirs(org);await settled(mine.id);assert(/<events@horizon\.example>/.test(mails.at(-1).mime));assert.equal(mails.at(-1).access,"Bearer access:company-refresh");
- const rivals=await theirs(other);await settled(rivals.id);assert(/<sender@example\.org>/.test(mails.at(-1).mime));assert.equal(mails.at(-1).access,"Bearer access:refresh-secret");
- assert.equal(await sentBy("events@horizon.example"),1);assert.equal(await sentBy("sender@example.org"),1);
- assert((await call("state","/api/speaker-tracking/"+(await inv(mine.id)).id)).body.rows.some(r=>r.action==="sent"&&r.detail==="From events@horizon.example"));
- assert.equal((await call("state","/api/speaker-tracking")).body.mail.canConnect,false);assert.equal((await call("country","/api/auth/google/test",{})).status,200);assert(/<events@horizon\.example>/.test(mails.at(-1).mime));
- pass("a state admin's invitation goes out from the company mailbox, other companies keep the portal's");
- await q("UPDATE email_sender_usage SET used=100 WHERE sender='events@horizon.example'");const capped=await theirs(org),free=await theirs(other);await settled(free.id);await cron();assert.equal((await jobs(capped.id))[0].status,"queued");pass("one company's daily limit doesn't stop another company");
- await q("DELETE FROM email_sender_usage");tokenMode="revoked";tokenFor="company-refresh";const count=mails.length;await cron();
- assert.equal((await call("country","/api/auth/google/status")).body.needsReconnect,true);assert.equal((await call("root","/api/auth/google/status")).body.needsReconnect,false);assert.equal((await jobs(capped.id))[0].status,"queued");assert.equal(mails.length,count);
- assert.equal((await act("state",(await inv(capped.id)).id,"send")).status,409);assert.equal((await row(capped.id)).sender_ready,false);const still=await theirs(other);await settled(still.id);
- pass("a company mailbox that lost access waits, never uses another address and stops nobody else");
- tokenMode="ok";assert.equal((await call("nepal","/api/auth/google/disconnect",{})).status,200);assert.equal((await q("SELECT id FROM google_mail_connection")).map(x=>x.id).join(),"primary");await cron();await settled(capped.id);assert(/<sender@example\.org>/.test(mails.at(-1).mime));pass("after disconnecting, the portal mailbox sends for that company");
+ const as=(who,token)=>{identity={email:emails[who],sub:"g-"+who,hd:"ci.example"};refreshToken=token;},plain=()=>{identity={};refreshToken="refresh-secret";},from=()=>/^From: .*<(.*)>/m.exec(mails.at(-1).mime)[1];
+ // The old shared mailbox exists but must never be used.
+ await q("INSERT INTO google_mail_connection(id,encrypted_refresh_token,connected_by,account_email) VALUES('primary','x','x','shared@example.org')");
+ const early=await theirs(org),earlyOther=await theirs(other),none=mails.length;await cron();assert.equal(mails.length,none);for(const e of [early,earlyOther])assert.equal((await jobs(e.id))[0].status,"queued");
+ let own=(await call("state","/api/speaker-tracking")).body;assert.equal(own.mail.connected,false);assert.equal(own.mail.handler,"CI country");assert.equal(own.mail.canConnect,false);
+ pass("a company's emails wait until its handler allows sending, and the shared mailbox is never used");
+ as("rival","rival-refresh");identity.email="someone.else@example.net";assert.equal(await connect("good",false,"rival"),"wrong_account");assert.equal((await q("SELECT 1 FROM google_mail_connection WHERE organization_id=$1",[other])).length,0);
+ as("rival","rival-refresh");assert.equal(await connect("good",false,"rival"),"connected");plain();await settled(earlyOther.id);assert.equal(from(),emails.rival);assert.equal(mails.at(-1).access,"Bearer access:rival-refresh");assert.equal((await jobs(early.id))[0].status,"queued");
+ await connect();await settled(early.id);assert.equal(from(),"sender@example.org");assert.equal(mails.at(-1).access,"Bearer access:refresh-secret");assert.equal(await sentBy("sender@example.org"),1);assert.equal(await sentBy(emails.rival),1);
+ assert((await call("state","/api/speaker-tracking/"+(await inv(early.id)).id)).body.rows.some(r=>r.action==="sent"&&r.detail==="From sender@example.org"));
+ pass("each company sends only from the address its handler signs in with; another Google account is refused");
+ await q("UPDATE email_sender_usage SET used=100 WHERE sender=$1",[emails.rival]);const capped=await theirs(other),free=await theirs(org);await settled(free.id);await cron();assert.equal((await jobs(capped.id))[0].status,"queued");pass("one company's daily limit doesn't stop another company");
+ await q("DELETE FROM email_sender_usage");tokenMode="revoked";tokenFor="rival-refresh";const count=mails.length;await cron();assert.equal((await call("rival","/api/auth/google/status")).body.needsReconnect,true);assert.equal(mails.length,count);
+ assert.equal((await act("rival",(await inv(capped.id)).id,"send")).status,409);const still=await theirs(org);await settled(still.id);tokenMode="ok";
+ pass("a handler who lost access holds back only their own company");
+ // The website admin assigns handlers
+ const handlers=async()=>(await call("root","/api/company-handlers")).body.companies.find(c=>c.id===org),assign=(who,u,c=org)=>call(who,"/api/company-handlers",{companyId:c,userId:ids[u]});
+ for(const who of ["country","nepal","state","employee",""]){assert.equal((await call(who,"/api/company-handlers")).status,403);assert.equal((await assign(who,"nepal")).status,403);}
+ for(const u of ["state","rival","root"])assert.equal((await assign("root",u)).status,409);assert.equal((await handlers()).mail,"connected");
+ assert.equal((await assign("root","nepal")).status,200);let h2=await handlers();assert.equal(h2.handler_id,ids.nepal);assert.equal(h2.mail,"not_connected");assert.equal((await q("SELECT 1 FROM google_mail_connection WHERE organization_id=$1",[org])).length,0);
+ const held=await theirs(org),n6=mails.length;await cron();assert.equal(mails.length,n6);assert.equal((await call("country","/api/auth/google/status")).status,403);
+ as("nepal","nepal-refresh");assert.equal(await connect("good",false,"nepal"),"connected");plain();await settled(held.id);assert.equal(from(),emails.nepal);
+ await q("UPDATE users SET status='suspended' WHERE id=$1",[ids.nepal]);const paused=await theirs(org),n7=mails.length;await cron();assert.equal(mails.length,n7);assert.equal((await handlers()).mail,"not_connected");await q("UPDATE users SET status='active' WHERE id=$1",[ids.nepal]);await cron();await settled(paused.id);
+ pass("only the website admin assigns a handler; the old address stops at once and emails wait for the new one");
 
  // Signing in with Google
  async function google(claims={},{tamper=false,badNonce=false}={}){
@@ -227,6 +236,12 @@ try{
  assert.equal((await add({name:"Ravi Patel",email:"ravi@gmail.com",level:"employee"})).status,200);assert.equal((await waiting()).length,0);g=await ask("ravi@gmail.com","g-ravi","Ravi Patel");assert.equal(g.problem,null);cookies.ravi=g.session;assert.equal((await call("ravi","/api/speaker-tracking")).status,403);
  pass("an unknown person gets nothing until the website admin approves, and only that admin can decide");
  g=await google({email:emails.root,sub:"g-root"});assert.equal(g.problem,null);cookies.rootg=g.session;assert.equal((await call("rootg","/api/access-requests")).status,200);pass("the website admin can use Google too");
+ // First sign-in of a new handler leads straight to the permission screen
+ const co=randomUUID();await q("INSERT INTO organizations(id,name) VALUES($1,'CI Handler Co')",[co]);
+ assert.equal((await add({companyId:co,countryCode:"",stateId:"",name:"Kapil Sharma",email:"kapil@handler.example",level:"country_admin"})).status,200);assert.equal((await add({companyId:co,countryCode:"",stateId:"",name:"Second Manager",email:"second@handler.example",level:"country_admin"})).status,200);
+ const kapil=await google({email:"kapil@handler.example",sub:"g-kapil"});assert.equal(kapil.to.pathname,"/api/auth/google/connect");cookies.kapil=kapil.session;const hint=new URL((await call("kapil","/api/auth/google/connect")).headers.get("location"));assert.equal(hint.searchParams.get("login_hint"),"kapil@handler.example");
+ assert.equal((await google({email:"second@handler.example",sub:"g-second"})).to.pathname,"/");identity={email:"kapil@handler.example",sub:"g-kapil"};assert.equal(await connect("good",false,"kapil"),"connected");identity={};
+ assert.equal((await google({email:"kapil@handler.example",sub:"g-kapil"})).to.pathname,"/");pass("the first manager becomes the handler and is asked once, right after signing in");
  const good=await google();assert.equal(good.problem,null);assert.equal(good.to.pathname,"/");cookies.google=good.session;
  const me=await call("google","/api/speaker-tracking");assert.equal(me.status,200);assert.equal(me.body.mail.canConnect,false);assert.equal((await call("google","/api/auth/google/status")).status,403);
  assert.equal((await call("","/api/portal",{action:"login",args:{email:emails.state,password:pw}})).status,401);

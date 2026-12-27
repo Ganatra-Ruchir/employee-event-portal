@@ -136,6 +136,8 @@ export async function handleAccountsAction({action,args,user}:ActionContext){
     if(!created.rowCount){await client.query("ROLLBACK");return error("Account or pending request already exists. Review it in Companies.",409);}
     await client.query("INSERT INTO v3_memberships(user_id,organization_id,country_code,state_id,branch_id,level) VALUES($1,$2,$3,$4,$5,$6)",[id,org,country,state,branch,level]);
     await client.query("UPDATE invitations SET accepted=true WHERE email=$1 AND organization_id=$2 AND NOT accepted",[email,org]);
+    // A company's first manager becomes its handler. The website admin can choose another in Tracking.
+    if(level==="country_admin")await client.query("UPDATE organizations SET mail_handler_id=$2 WHERE id=$1 AND mail_handler_id IS NULL",[org,id]);
     await client.query("UPDATE access_requests SET status='approved',reviewed_by=$2,reviewed_at=now() WHERE email=$1",[email,user.id]);
     await logAudit(client,user,"account.provisioned",id,org);
     await client.query("COMMIT");

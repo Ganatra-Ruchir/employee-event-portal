@@ -3,10 +3,11 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {AlertCircle,CheckCircle2,Clock3,Mail,MessageCircle,RefreshCw,Send,ThumbsDown,ThumbsUp,Users,X} from "lucide-react";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import GmailConnection,{istTime} from "./gmail-connection";
+import CompanyHandlers from "./company-handlers";
 
 type Row={id:string;email:string;response:string;responded_at:string|null;speaker_name:string;speaker_company:string;event_id:string;event_title:string;event_status:string;starts_at:string;organization:string;state:string;email_status:string;last_error:string;next_try:string|null;sent_at:string|null;sender_ready:boolean};
 type Totals={total:number;sent:number;pending:number;failed:number;accepted:number;declined:number;awaiting:number;discussion:number};
-type MailState={canConnect:boolean;enabled:boolean;connected:boolean;needsReconnect:boolean;usedToday:number;limit:number;testMode:boolean};
+type MailState={root:boolean;handler:string|null;canConnect:boolean;enabled:boolean;connected:boolean;needsReconnect:boolean;usedToday:number;limit:number;testMode:boolean};
 type History={id:string;action:string;detail:string;created_at:string;kind:string|null;actor:string};
 type ActionName="send"|"retry"|"resend"|"revoke";
 const EMAIL:Record<string,[string,string]>={not_sent:["Not sent",""],queued:["Waiting","wait"],sending:["Sending","wait"],sent:["Accepted by Gmail","good"],failed:["Failed","bad"],uncertain:["Not confirmed","bad"],superseded:["Not sent",""]};
@@ -57,7 +58,7 @@ export default function TrackingPage(){
  function buttons(row:Row){
   const open=row.event_status==="published"&&Date.parse(row.starts_at)>Date.now()&&row.response!=="revoked",off=Boolean(busy)||!mail?.enabled||!row.sender_ready;
   const action:[ActionName,string]|null=!open?null:row.email_status==="failed"&&row.response==="pending"?["retry","Retry"]:["not_sent","superseded","queued"].includes(row.email_status)&&row.response==="pending"?["send",row.email_status==="queued"?"Send now":"Send email"]:["sent","uncertain"].includes(row.email_status)&&["pending","discussion"].includes(row.response)?["resend","Resend"]:null;
-  return <div className="tr-row-actions">{action&&<button className="ep-button primary" disabled={off} title={off&&!busy?mail?.enabled?"This company's sending email needs to be connected":"Email sending is switched off":undefined} onClick={()=>void act(row,action[0])}>{busy===row.id?"Working…":action[1]}</button>}
+  return <div className="tr-row-actions">{action&&<button className="ep-button primary" disabled={off} title={off&&!busy?mail?.enabled?"This company's handler needs to allow sending first":"Email sending is switched off":undefined} onClick={()=>void act(row,action[0])}>{busy===row.id?"Working…":action[1]}</button>}
    <button className="ep-button secondary" onClick={()=>void openHistory(row)}>History</button>
    {row.response!=="revoked"&&row.event_status!=="cancelled"&&<button className="ep-button secondary" disabled={Boolean(busy)} onClick={()=>void act(row,"revoke")}>Revoke</button>}</div>;
  }
@@ -67,7 +68,7 @@ export default function TrackingPage(){
   <div className="ep-page-head"><div><h1>Tracking</h1><p>Speaker invitations, emails and answers. All times are India time.</p></div><button className="ep-button secondary" disabled={loading} onClick={()=>{setMailVersion(v=>v+1);void refresh();}}><RefreshCw size={16}/> {loading?"Refreshing…":"Refresh status"}</button></div>
   {error&&<div className="ep-error" role="alert">{error}{data?". Showing the last loaded information.":""}</div>}
   <div className="tr-kpis">{kpis.map(([label,value,Icon])=><div className="cc-kpi" key={label}><Icon size={20}/><strong>{value??"–"}</strong><span>{label}</span></div>)}</div>
-  {mail?.canConnect?<GmailConnection version={mailVersion} onChange={()=>void refresh()}/>:mail&&(!mail.enabled||!mail.connected||mail.needsReconnect)&&<p className="tr-note bad"><AlertCircle size={18}/>{!mail.enabled?"Email sending is switched off. Invitations are saved but not sent.":"The sending account is not connected. Ask your country admin to connect the company email on this page."}</p>}
+  {mail?.root?<CompanyHandlers version={mailVersion} onChange={()=>void refresh()}/>:mail?.canConnect?<GmailConnection version={mailVersion} onChange={()=>void refresh()}/>:mail&&(!mail.enabled||!mail.connected||mail.needsReconnect)&&<p className="tr-note bad"><AlertCircle size={18}/>{!mail.enabled?"Email sending is switched off. Invitations are saved but not sent.":mail.handler?"Emails are waiting. "+mail.handler+", your company's handler, needs to sign in with Google and allow sending.":"Your company has no handler yet, so emails are waiting. Ask the website admin to choose one."}</p>}
   {mail?.enabled&&mail.usedToday>=mail.limit&&<p className="tr-note bad"><AlertCircle size={18}/>Today&apos;s limit of {mail.limit} emails is used up. Waiting emails go out tomorrow.</p>}
   {note&&<p className={"tr-note "+(note[0]?"good":"bad")} role={note[0]?"status":"alert"}>{note[0]?<CheckCircle2 size={18}/>:<AlertCircle size={18}/>}{note[1]}</p>}
   <section className="ep-panel tr-list" aria-label="Speaker invitations" aria-busy={loading}>

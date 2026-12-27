@@ -1,14 +1,15 @@
 import "server-only";
 import type {NextRequest} from "next/server";
+import {sqlPool} from "@/server/db/server";
 import {trackingScope} from "@/server/modules/speakers/scope";
 import {connectionId} from "@/server/modules/speakers/connections";
-/** Who may connect a mailbox: the platform administrator for the portal, a country admin for their own company. */
+/** Only a company's handler, chosen by the website admin, may connect its mailbox. */
 export async function googleMailAdmin(req:NextRequest){
  const scope=await trackingScope(req);
- if("error" in scope||!scope.root&&scope.user.role!=="company_admin")return null;
- const organizationId=scope.root?null:scope.user.companyId;
- return {user:scope.user,organizationId,connection:connectionId(organizationId)};
+ if("error" in scope||scope.root||!scope.user.companyId||!await isHandler(scope.user.id,scope.user.companyId))return null;
+ return {user:scope.user,organizationId:scope.user.companyId,connection:connectionId(scope.user.companyId)};
 }
+export const isHandler=async(userId:string,organizationId:string)=>Boolean((await sqlPool().query("SELECT 1 FROM organizations o JOIN users u ON u.id=o.mail_handler_id WHERE o.id=$1 AND u.id=$2 AND u.role='company_admin' AND u.organization_id=o.id",[organizationId,userId])).rowCount);
 /** The checked claims of an ID token received directly from Google, or null if any is wrong. */
 export function googleClaims(token:unknown,clientId:string):{email:string;sub:string;name:string;nonce:string|null;hosted:boolean}|null{
  if(typeof token!=="string")return null;

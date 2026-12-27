@@ -6,15 +6,16 @@ import {requestSource,takeRequestBudget} from "@/server/db/request-limit";
 import {SESSION_COOKIE} from "@/server/portal/responses";
 import {requestAccess} from "@/server/portal/access-requests";
 import {startSession} from "@/server/portal/start-session";
-import {googleUrl} from "@/server/modules/speakers/config";
+import {USABLE} from "@/server/modules/speakers/connections";
+import {googleUrl,sendingEnabled} from "@/server/modules/speakers/config";
 import {googleClaims} from "@/server/modules/speakers/google-auth";
 export const LOGIN_COOKIE="google_login_oauth",LOGIN_STATE="login.";
 export const googleLoginEnabled=()=>process.env.NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED==="true"&&Boolean(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET&&process.env.GOOGLE_REDIRECT_URI);
 const secure=process.env.NODE_ENV==="production";
 /** Ends the attempt. The reason travels in a one-minute cookie that the sign-in page reads and clears. */
-export function finishLogin(req:NextRequest,problem:string|null){
+export function finishLogin(req:NextRequest,problem:string|null,next="/"){
  let origin=req.nextUrl.origin;try{origin=new URL(process.env.GOOGLE_REDIRECT_URI!).origin;}catch{}
- const res=NextResponse.redirect(new URL(problem?"/?auth=login":"/",origin));
+ const res=NextResponse.redirect(new URL(problem?"/?auth=login":next,origin));
  res.cookies.set(LOGIN_COOKIE,"",{path:"/api/auth/google",maxAge:0,httpOnly:true,sameSite:"lax",secure});
  if(problem)res.cookies.set("google_login_result",problem,{path:"/",maxAge:60,sameSite:"lax",secure});
  res.headers.set("Cache-Control","no-store");
@@ -70,7 +71,9 @@ export async function completeLogin(req:NextRequest){
    if(u.must_change_password)await client.query("UPDATE users SET password_hash=$2,must_change_password=false,v3_temporary_password_expires_at=NULL WHERE id=$1",[u.id,await passwordHash(makeToken())]);
    const old=req.cookies.get(SESSION_COOKIE)?.value;
    if(old)await client.query("DELETE FROM sessions WHERE token_hash=$1",[hashToken(old)]);
-   const res=finishLogin(req,null);
+   // A handler whose company can't send yet goes straight on to Google's permission screen. Saying no still leaves them signed in.
+   const connect=sendingEnabled()&&(await client.query("SELECT 1 FROM organizations o WHERE o.mail_handler_id=$1 AND o.id=$2 AND NOT EXISTS (SELECT 1 FROM google_mail_connection own WHERE own.organization_id=o.id AND NOT own.needs_reconnect AND "+USABLE+")",[u.id,u.organization_id])).rowCount;
+   const res=finishLogin(req,null,connect?"/api/auth/google/connect":"/");
    await startSession(client,u.id,res);
    await client.query("COMMIT");
    return res;

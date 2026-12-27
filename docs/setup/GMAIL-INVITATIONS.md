@@ -2,7 +2,7 @@
 
 ## Going live, in this order
 1. **Back up.** In Neon, create a branch or note the restore time.
-2. **Database.** Run `db/migrations/101`, `102`, `103`, `104` and `105` (in that order) on the production branch. They only add tables and columns and are safe to repeat. Do this **before** deploying: saving an event uses the new columns.
+2. **Database.** Run `db/migrations/101`, `102`, `103`, `104`, `105` and `106` (in that order) on the production branch. They only add tables and columns and are safe to repeat. Do this **before** deploying: saving an event uses the new columns.
 3. **Google Cloud.** Enable the Gmail API. Add `https://YOUR-SITE/api/auth/google/callback` as a redirect address. Create a new client secret and delete the old one. While the consent screen is in "Testing", Google ends the connection after 7 days, so publish it before relying on it.
 4. **Vercel variables (Production).** Everything in the Gmail section of `.env.example`. Keep `EMAIL_TEST_RECIPIENT` set at first.
 5. **Deploy**, connect the account in Tracking, send a test email, then one invitation.
@@ -20,9 +20,10 @@ Set `SPEAKER_INVITATIONS_ENABLED=false` to stop all email at once. To undo the r
 - Links are random, stored only as a hash, work once and expire at the event start or after 30 days. Whoever holds the link can answer, so it does not prove identity.
 
 ## Whose mailbox sends
-- A country admin connects one official mailbox for their company in Tracking. State admins never connect anything: their invitations use the company mailbox, and History shows who sent them.
-- All country admins of a company share that mailbox, and any of them can reconnect it.
-- A company without its own mailbox uses the portal mailbox, connected by the platform administrator. A company mailbox that needs reconnecting makes its emails wait; they never switch to another address.
+- The website admin chooses one handler per company, from its managers, in Tracking. A company's first manager becomes its handler automatically.
+- All of that company's emails, including state admins' invitations, are sent only from the address the handler signs in with. Google asks the handler for permission right after their first sign-in, and another Google account is refused.
+- Until then the emails wait. There is no shared mailbox: the old `primary` connection is kept in the database but never used.
+- Changing or suspending the handler stops the old address at once. Emails wait for the new handler.
 
 ## Signing in with Google
 - Set `NEXT_PUBLIC_GOOGLE_LOGIN_ENABLED=true` and redeploy. It uses the same redirect address as the mailboxes.

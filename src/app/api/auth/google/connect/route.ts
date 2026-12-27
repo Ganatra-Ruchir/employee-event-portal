@@ -39,7 +39,9 @@ export async function GET(req: NextRequest) {
     // "openid email" only identifies which account is sending.
     scope: "openid email https://www.googleapis.com/auth/gmail.send",
     access_type: "offline",
-    prompt: "consent select_account",
+    // The handler sends from the address they sign in with, so Google is told which account to use.
+    login_hint: admin.user.email,
+    prompt: "consent",
     state,
     code_challenge: challenge,
     code_challenge_method: "S256"
