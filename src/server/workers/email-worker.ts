@@ -15,7 +15,7 @@ import {eventRevision,record} from "@/server/modules/speakers/queue";
 const ALLOWED_SQL="lower(COALESCE((SELECT recipient_email FROM speaker_invitations WHERE id=j.invitation_id AND j.kind='invitation'),(SELECT email FROM users WHERE id=j.user_id),j.recipient_email,''))";
 const MAX_ATTEMPTS=5,TODAY="(now() AT TIME ZONE 'Asia/Kolkata')::date";
 export type WorkerResult={sent:number;failed:number;uncertain:number;retrying:number;skipped:number;stopped:""|"disabled"|"not_connected"|"reconnect"|"google_unavailable"|"daily_limit"};
-type Job={id:string;kind:EmailKind;invitation_id:string|null;user_id:string|null;event_id:string|null;recipient_email:string|null;event_revision:string|null;attempts:number;lease:string};
+type Job={id:string;kind:EmailKind;invitation_id:string|null;user_id:string|null;event_id:string|null;recipient_email:string|null;event_revision:string|null;attempts:number;lease:string;link?:{hash:string;oldHash:string|null;oldExpiry:Date|null}};
 type Claim={job:Job;message:OutgoingEmail}|"none"|"skipped"|"daily_limit"|{deferred:string};
 
 async function transaction<T>(fn:(client:PoolClient)=>Promise<T>):Promise<T>{
@@ -63,7 +63,7 @@ async function claim(jobId:string|null,fromEmail:string|null,excluded:string[],t
    if(job.kind!=="cancellation"&&new Date(found.starts_at)<=new Date())return await drop("superseded","The event has started");
    if(job.kind==="cancellation"?found.status!=="cancelled":job.kind!=="revoked"&&found.status!=="published")return await drop("superseded","The event is no longer published");
    if(job.kind==="invitation"&&inv?.response!=="pending")return await drop("superseded","Already answered or withdrawn");
-   if(job.kind==="revoked"&&inv?.response!=="revoked")return await drop("superseded","The invitation is active again");
+   if(job.kind==="revoked"&&inv?.response!=="revoked"&&job.recipient_email===inv?.recipient_email)return await drop("superseded","The invitation is active again");
    if((job.kind==="event_update"||job.kind==="cancellation")&&inv&&["declined","revoked"].includes(inv.response))return await drop("superseded","Speaker is no longer taking part");
    if(job.kind==="event_update"&&job.event_revision!==eventRevision(event))return await drop("superseded","The details changed again");
   }
@@ -74,22 +74,23 @@ async function claim(jobId:string|null,fromEmail:string|null,excluded:string[],t
   // One statement, so workers running at the same moment can never exceed the limit together.
   const quota=await client.query("INSERT INTO email_daily_usage(day,used) SELECT "+TODAY+",1 WHERE $1::int>0 ON CONFLICT(day) DO UPDATE SET used=email_daily_usage.used+1 WHERE email_daily_usage.used<$1::int RETURNING used",[dailyLimit()]);
   if(!quota.rowCount){await client.query("ROLLBACK");return "daily_limit";}
-  let link:string|undefined;
+  let link:string|undefined,issued:Job["link"];
   if(job.kind==="invitation"){
    // The secret exists only in this email. A newer email replaces older links.
    const {token,hash}=createInvitationToken();
    await client.query("UPDATE speaker_invitations SET token_hash=$2,expires_at=LEAST($3::timestamptz,now()+interval '30 days') WHERE id=$1",[inv.id,hash,found.starts_at]);
-   link=siteUrl()+"/speaker-response#token="+token;
+   link=siteUrl()+"/speaker-response#token="+token;issued={hash,oldHash:inv.token_hash,oldExpiry:inv.expires_at};
   }
   const lease=(await client.query("UPDATE speaker_email_jobs SET status='sending',attempts=attempts+1,locked_at=now(),send_started_at=NULL,recipient_email=$2 WHERE id=$1 RETURNING locked_at::text AS lease",[job.id,to])).rows[0].lease as string;
   const organization=found?.organization||"Employee Volunteer System";
   const content=composeEmail({kind:job.kind,name:inv?.speaker_name||person?.full_name||"there",organization,site:siteUrl(),event,topic:inv?.talk_title,speaker:Boolean(inv),link});
   await client.query("COMMIT");
-  return {job:{...job,lease,attempts:job.attempts+1},message:{to,fromEmail,fromName:organization,replyTo:event?.contactEmail||undefined,messageId:randomUUID(),...content}};
+  return {job:{...job,lease,link:issued,attempts:job.attempts+1},message:{to,fromEmail,fromName:organization,replyTo:event?.contactEmail||undefined,messageId:randomUUID(),...content}};
  }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
 }
-async function connectionProblem(error:GmailError,db:Pick<PoolClient,"query">=sqlPool()){
- await db.query("UPDATE google_mail_connection SET last_error=$1,last_error_at=now(),needs_reconnect=needs_reconnect OR $2 WHERE id='primary'",[error.message,error.kind==="auth"]);
+/** `usedToken` is the connection this worker started with: a problem with it says nothing about a newer one. */
+async function connectionProblem(error:GmailError,usedToken:string,db:Pick<PoolClient,"query">=sqlPool()){
+ await db.query("UPDATE google_mail_connection SET last_error=$1,last_error_at=now(),needs_reconnect=needs_reconnect OR $2 WHERE id='primary' AND encrypted_refresh_token=$3",[error.message,error.kind==="auth",usedToken]);
 }
 /** Sends due emails one at a time. Safe to run from several places at once. */
 export async function runEmailWorker({max=10,budgetMs=40_000,jobId=null as string|null,testOnly=false}={}):Promise<WorkerResult>{
@@ -104,7 +105,7 @@ export async function runEmailWorker({max=10,budgetMs=40_000,jobId=null as strin
  try{
   let refresh:string;try{refresh=decryptToken(connection.encrypted_refresh_token);}catch{throw new GmailError("auth","The saved connection can't be read with the current encryption key");}
   accessToken=await gmailAccessToken(refresh);
- }catch(e){if(!(e instanceof GmailError))throw e;await connectionProblem(e);return {...result,stopped:e.kind==="auth"?"reconnect":"google_unavailable"};}
+ }catch(e){if(!(e instanceof GmailError))throw e;await connectionProblem(e,connection.encrypted_refresh_token);return {...result,stopped:e.kind==="auth"?"reconnect":"google_unavailable"};}
  const excluded:string[]=[];
  for(let n=0;n<max&&Date.now()<end;n++){
   const claimed=await claim(jobId,connection.account_email,excluded,testOnly);
@@ -125,9 +126,11 @@ export async function runEmailWorker({max=10,budgetMs=40_000,jobId=null as strin
      await record(client,"uncertain",ids,failure.message);result.uncertain++;return;
     }
     await refund(client,job.lease);
+    // The new link never went out, so the one in the previous email keeps working.
+    if(job.link)await client.query("UPDATE speaker_invitations SET token_hash=$3,expires_at=$4 WHERE id=$1 AND token_hash=$2",[job.invitation_id,job.link.hash,job.link.oldHash,job.link.oldExpiry]);
     if(failure.kind==="auth"){
      await client.query("UPDATE speaker_email_jobs SET status='queued',attempts=GREATEST(attempts-1,0),locked_at=NULL,send_started_at=NULL,last_error=$2 WHERE id=$1",[job.id,failure.message]);
-     await connectionProblem(failure,client);await record(client,"requeued",ids,failure.message);result.stopped="reconnect";return;
+     await connectionProblem(failure,connection.encrypted_refresh_token,client);await record(client,"requeued",ids,failure.message);result.stopped="reconnect";return;
     }
     if(failure.kind==="temporary"&&job.attempts<MAX_ATTEMPTS&&job.kind!=="test"){
      const minutes=2**job.attempts;
@@ -148,8 +151,8 @@ export async function runEmailWorker({max=10,budgetMs=40_000,jobId=null as strin
  }
  return result;
 }
-/** For use after a response has been sent: never throws. The scheduled run picks up anything left over. */
-export async function runEmailWorkerQuietly(){try{await runEmailWorker();}catch(e){console.error("Email worker error",e);}}
+/** For use after a response has been sent: never throws, and stops well before the 60-second request limit. The scheduled run picks up anything left over. */
+export async function runEmailWorkerQuietly(){try{await runEmailWorker({budgetMs:25_000});}catch(e){console.error("Email worker error",e);}}
 export async function mailSummary(){
  const db=sqlPool();
  const [connection,usage,waiting]=await Promise.all([

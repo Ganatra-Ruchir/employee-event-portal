@@ -1,8 +1,10 @@
 "use client";
 import {useEffect} from "react";
+import {applyMotionChoice} from "@/components/ui/motion-toggle";
 const CARDS=".ed-tile,.att-visual-card,.md-company,.evb-tile,.cc-kpi,.evs-tilt",SCENES=".evs-hero,.evd-hero";
 /** One listener for the whole site: cards lean towards the mouse and glow under it, hero scenes shift for depth. */
 export function PointerEffects(){
+ useEffect(applyMotionChoice,[]);
  useEffect(()=>{
   if(!window.matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches)return;
   let frame=0,last:PointerEvent|null=null;

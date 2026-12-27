@@ -33,7 +33,7 @@ export async function POST(req:NextRequest){
  if(!databaseEnabled())return error("Database mode is not enabled",503);
  if(!sameOrigin(req))return error("Invalid request origin",403);
  if(Number(req.headers.get("content-length")||0)>4_000_000)return error("Request too large",413);
- let body:{action?:string;args?:Record<string,unknown>};
+ let body:{action?:string;as?:unknown;args?:Record<string,unknown>};
  try{body=await req.json();}catch{return error("Invalid JSON");}
  if(!body||typeof body!=="object"||Array.isArray(body)||body.args!==undefined&&(!body.args||typeof body.args!=="object"||Array.isArray(body.args))||hasNullByte(body))return error("Invalid request body");
  const action=body.action,args=body.args||{};
@@ -44,6 +44,8 @@ export async function POST(req:NextRequest){
   if(action==="logout")return await logout(req);
   const user=await getSession(req.cookies.get(SESSION_COOKIE)?.value);
   if(!user||!user.verified)return error("Sign in required",401);
+  // The page says who it is showing. Another tab may have signed in as someone else since.
+  if(typeof body.as==="string"&&body.as!==user.id)return error("You signed in with a different account in another tab. Nothing was changed.",412);
   if(user.mustChangePassword&&action!=="profile")return error("Change your temporary password before using the portal",403);
   if(action==="refresh")return await getSnapshot(user);
   for(const handle of handlers){

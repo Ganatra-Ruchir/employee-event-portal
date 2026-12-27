@@ -1,10 +1,12 @@
 "use client";
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 
 type Entry=Record<string,string|number|null>;
 const asText=(value:unknown)=>typeof value==="string"?value:"";
 type EmployeeDraft={userId:string;name:string;email:string;department:string;jobTitle:string;phone:string;stateId:string;branchId:string};
+/** Same form as shown on the Attendance page. */
+const shownId=(id:string)=>id.startsWith("EMP-")?id:"EMP-"+id.slice(0,8);
 const emptyDraft:EmployeeDraft={userId:"",name:"",email:"",department:"",jobTitle:"",phone:"",stateId:"",branchId:""};
 
 /** Access control is enforced in /api/v3 using the employee's real membership. */
@@ -15,8 +17,12 @@ export default function V3ScopedPeople({members,scope,states,branches,domains,on
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[success,setSuccess]=useState("");
  const [credentials,setCredentials]=useState<{email:string;temporaryPassword:string;employeeId:string}|null>(null);
  const employees=members.filter(m=>m.level==="employee");
- const visible=employees.filter(m=>[m.full_name,m.email,m.department,m.user_id].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+ const visible=employees.filter(m=>[m.full_name,m.email,m.department,m.user_id,shownId(asText(m.user_id))].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
  const selected=employees.find(m=>m.user_id===draft.userId);
+ // These open above the list, which can be long, so move the reader to them.
+ const formRef=useRef<HTMLFormElement>(null),resultRef=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(draft.userId){formRef.current?.scrollIntoView({block:"nearest"});formRef.current?.querySelector("input")?.focus();}},[draft.userId]);
+ useEffect(()=>{if(credentials||error)resultRef.current?.focus();},[credentials,error]);
  const payload=(person:Entry)=>({
   organization_id:asText(scope?.organization_id),country_code:asText(scope?.country_code),
   state_id:asText(person.state_id)||null,branch_id:asText(person.branch_id)||null,user_id:asText(person.user_id)
@@ -39,6 +45,7 @@ export default function V3ScopedPeople({members,scope,states,branches,domains,on
    <div><h3>Manage assigned employees ({employees.length})</h3><p className="ep-hint">Only employees in your assigned country or state appear here. Employee permissions are checked by the server.</p></div>
    <label>Search employees<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setShowAll(false);setExpandedId(null);setDraft(emptyDraft);}} placeholder="Name, email or employee ID"/></label>
   </div>
+  <div ref={resultRef} tabIndex={-1}>
   {error&&<div className="ep-error" role="alert">{error}</div>}
   {success&&<div className="ep-success" role="status">{success}</div>}
   {credentials&&<div className="ep-info" role="status">
@@ -47,7 +54,8 @@ export default function V3ScopedPeople({members,scope,states,branches,domains,on
    <button type="button" className="ep-button secondary" onClick={()=>{void navigator.clipboard.writeText(credentials.email+"\n"+credentials.temporaryPassword).catch(()=>setError("Copy unavailable; select the credentials manually."));}}>Copy credentials</button>
    <button type="button" className="ep-button plain" onClick={()=>setCredentials(null)}>Hide credentials</button>
   </div>}
-  {selected&&<form className="ep-panel v3-form" onSubmit={e=>{e.preventDefault();void execute("employeeUpdate",selected,{name:draft.name,email:draft.email,department:draft.department,job_title:draft.jobTitle,phone:draft.phone,target_state_id:draft.stateId,target_branch_id:draft.branchId||null});}}>
+  </div>
+  {selected&&<form ref={formRef} className="ep-panel v3-form" onSubmit={e=>{e.preventDefault();void execute("employeeUpdate",selected,{name:draft.name,email:draft.email,department:draft.department,job_title:draft.jobTitle,phone:draft.phone,target_state_id:draft.stateId,target_branch_id:draft.branchId||null});}}>
     <h3>Edit {asText(selected.full_name)}</h3>
     <label>Full name<input required minLength={2} maxLength={100} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))}/></label>
     <label>Work email<input required type="email" maxLength={254} value={draft.email} onChange={e=>setDraft(d=>({...d,email:e.target.value}))}/><small>Approved domains: {domains.join(", ")||"None configured"}. Changing email signs out the account.</small></label>

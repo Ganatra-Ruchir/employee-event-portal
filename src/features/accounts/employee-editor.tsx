@@ -3,6 +3,7 @@ import {useState} from "react";
 import {Save,UserRoundPen,X,Shield,ShieldOff} from "lucide-react";
 import type {Person} from "@/lib/portal-model";
 import {PersonAvatar} from "@/components/ui/person-avatar";
+import {employeeId} from "@/lib/events/event-attendance";
 
 export function EmployeeEditor({person,onSave,onStatus,onClose}:{person:Person;onSave:(details:{userId:string;fullName:string;email:string;department:string;jobTitle:string;phone:string})=>Promise<string|null>;onStatus?:(person:Person)=>Promise<string|null>;onClose:()=>void}){
  const [name,setName]=useState(person.fullName);
@@ -30,7 +31,7 @@ export function EmployeeEditor({person,onSave,onStatus,onClose}:{person:Person;o
   }finally{setBusy(false);}
  }
  return <section className="em-editor" aria-label={"Edit "+person.fullName}>
-  <div className="em-editor-head"><PersonAvatar person={person} size={50}/><div><span className="ed-eyebrow">COMPANY EMPLOYEE</span><h2>Edit {person.fullName}</h2><small>Employee ID: EMP-{person.id.slice(0,8).toUpperCase()}</small></div><button type="button" onClick={onClose} aria-label="Close employee editor"><X size={19}/></button></div>
+  <div className="em-editor-head"><PersonAvatar person={person} size={50}/><div><span className="ed-eyebrow">COMPANY EMPLOYEE</span><h2>Edit {person.fullName}</h2><small>Employee ID: {employeeId(person)}</small></div><button type="button" onClick={onClose} aria-label="Close employee editor"><X size={19}/></button></div>
   <form onSubmit={save}>
    <div className="em-editor-grid">
     <label>Full name<input required minLength={2} maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>

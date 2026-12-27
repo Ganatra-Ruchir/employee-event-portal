@@ -10,7 +10,10 @@ export default function CompanyApplicationsAdmin({onApproved}:{onApproved?:()=>v
  async function review(id:string,decision:"approved"|"rejected"){
   if(!window.confirm((decision==="approved"?"Approve":"Reject")+" this company application?"))return;
   setBusy(id);setError("");setNotice("");
-  try{const r=await fetch("/api/company-applications",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,decision})});const j=await r.json();if(!r.ok)throw Error(j.error||"Review failed");await load();setNotice("Application "+decision+".");if(decision==="approved")onApproved?.();}
+  try{const r=await fetch("/api/company-applications",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,decision})});const j=await r.json();if(!r.ok)throw Error(j.error||"Review failed");
+   setItems(list=>list.map(a=>a.id===id?{...a,status:decision}:a));setNotice("Application "+decision+".");if(decision==="approved")onApproved?.();
+   // The decision is saved; a failed refresh must not look like a failed review.
+   await load().catch(()=>{});}
   catch(e){setError(e instanceof Error?e.message:"Review failed");}finally{setBusy("");}
  }
  if(!loaded)return error?<LoadingError message={error} onRetry={()=>{setError("");setRetry(v=>v+1);}}/>:<WorkspaceSkeleton kind="table"/>;

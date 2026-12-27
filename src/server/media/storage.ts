@@ -71,7 +71,7 @@ export async function storeEventImages(event:PortalEvent,previous?:PortalEvent):
  const before=new Map((previous?.speakers||[]).map(s=>[s.id,s]));
  next.speakers=await Promise.all((event.speakers||[]).map(async(sp):Promise<Speaker>=>{
   const prior=before.get(sp.id);
-  const item={...sp,photoStorageKey:prior?.photoStorageKey};
+  const item={...sp,photoStorageKey:sp.photoDataUrl===""?undefined:prior?.photoStorageKey};
   if(sp.photoDataUrl?.startsWith(prefix)){
    item.photoStorageKey=await writeImage(sp.photoDataUrl!,next.companyId,next.id,"speakers");
   }

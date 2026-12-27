@@ -14,11 +14,13 @@ export async function handleAccountsAction({action,args,user}:ActionContext){
   if(action==="rootAccountUpdate"){
    if(!requireAdmin(user))return denied();
    const id=text(args.userId,120),name=typeof args.fullName==="string"?args.fullName.trim():"",email=normalizeWorkEmail(args.email),department=typeof args.department==="string"?args.department.trim():"",jobTitle=typeof args.jobTitle==="string"?args.jobTitle.trim():"",phone=typeof args.phone==="string"?args.phone.trim():"";
-   if(!validDisplayName(name)||!validWorkEmail(email)||department.length>100||jobTitle.length>100||phone.length>25||phone&&!validPhone(phone))return error("Check name, work email, department, job title and phone");
+   if(!validDisplayName(name)||!validWorkEmail(email)||department.length>100||jobTitle.length>100||phone.length>25)return error("Check name, work email, department, job title and phone");
    const client=await pool.connect();try{
     await client.query("BEGIN");
-    const target=(await client.query("SELECT id,organization_id,email,role,verified FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
+    const target=(await client.query("SELECT id,organization_id,email,role,verified,phone FROM users WHERE id=$1 FOR UPDATE",[id])).rows[0];
     if(!target||!target.verified||target.role==="platform_admin"||!target.organization_id){await client.query("ROLLBACK");return denied();}
+    // An old number saved under earlier rules must not block other changes.
+    if(phone&&phone!==target.phone&&!validPhone(phone)){await client.query("ROLLBACK");return error("Enter a valid phone number");}
     if(!(await client.query("SELECT 1 FROM organization_domains WHERE organization_id=$1 AND domain=$2",[target.organization_id,email.split("@")[1]])).rowCount){await client.query("ROLLBACK");return error("Use an approved company email domain",403);}
     await client.query("UPDATE users SET full_name=$1,email=$2,department=$3,job_title=$4,phone=$5 WHERE id=$6",[name,email,department,jobTitle,phone,id]);
     if(email!==target.email)await client.query("DELETE FROM sessions WHERE user_id=$1",[id]);

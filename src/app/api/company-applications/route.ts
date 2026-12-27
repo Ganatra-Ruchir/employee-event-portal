@@ -12,7 +12,7 @@ async function admin(req:NextRequest){const u=await getSession(req.cookies.get("
 export async function GET(req:NextRequest){
  if(!databaseEnabled())return out({error:"Applications not configured"},503);
  const u=await admin(req);if(!u)return out({error:"Unauthorized"},403);
- try{const r=await sqlPool().query("SELECT * FROM company_applications ORDER BY created_at DESC LIMIT 300");return out({applications:r.rows});}
+ try{const r=await sqlPool().query("SELECT * FROM company_applications ORDER BY (status='pending') DESC,created_at DESC LIMIT 300");return out({applications:r.rows});}
  catch{return out({error:"Applications database migration is required"},503);}
 }
 export async function POST(req:NextRequest){
@@ -40,6 +40,7 @@ export async function PATCH(req:NextRequest){
  try{await client.query("BEGIN");const app=(await client.query("SELECT * FROM company_applications WHERE id=$1 AND status='pending' FOR UPDATE",[id])).rows[0];if(!app){await client.query("ROLLBACK");return out({error:"Pending application not found"},404);}
   if(decision==="approved"){
    const conflict=await client.query("SELECT 1 FROM organization_domains WHERE domain=$1",[app.work_domain]);if(conflict.rowCount){await client.query("ROLLBACK");return out({error:"This work domain already belongs to a company"},409);}
+   if((await client.query("SELECT 1 FROM organizations WHERE lower(regexp_replace(btrim(name),'[[:space:]]+',' ','g'))=lower(regexp_replace(btrim($1),'[[:space:]]+',' ','g'))",[app.organization_name])).rowCount){await client.query("ROLLBACK");return out({error:"A company with this name already exists. Add the work domain to that company instead."},409);}
    const orgId=randomUUID();await client.query("INSERT INTO organizations(id,name) VALUES($1,$2)",[orgId,app.organization_name]);
    await client.query("INSERT INTO organization_domains(domain,organization_id) VALUES($1,$2)",[app.work_domain,orgId]);
   }

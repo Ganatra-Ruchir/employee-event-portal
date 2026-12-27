@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import {useUnsaved} from "@/lib/client/unsaved";
 import {ArrowLeft} from "lucide-react";
 import {makeId, isPersonalDomain} from "@/lib/portal-model";
 import type {Company, PortalData} from "@/lib/portal-model";
@@ -11,6 +12,7 @@ export function CompanyEditor({company,data,onSave,onBack,embedded=false}:{compa
   const [name,setName]=useState(company?.name||"");
   const [domains,setDomains]=useState((company?.domains||[]).join(", "));
   const [error,setError]=useState("");
+  useUnsaved(name!==(company?.name||"")||domains!==(company?.domains||[]).join(", "));
   function submit(e:React.FormEvent){
     e.preventDefault();const ds=parseDomains(domains);
     if(name.trim().length<3){setError("Enter a company name with at least three characters.");return;}

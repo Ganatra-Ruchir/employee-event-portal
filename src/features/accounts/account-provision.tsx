@@ -8,9 +8,9 @@ export type AccountKind="employee"|"country_admin";
 /** One short form: name, work email and a first password. Company and location are worked out; questions appear only when there's a real choice. */
 export default function AccountProvision({kind,companies,onClose,onCreate}:{kind:AccountKind;companies:{id:string;name:string;domains:string[]}[];onClose:()=>void;onCreate:(details:Record<string,unknown>)=>Promise<string|null>}){
  const dialog=useRef<HTMLDialogElement>(null),[geo,setGeo]=useState<Geo|null>(null),[countryChoice,setCountry]=useState(""),[stateChoice,setState]=useState("");
- const [name,setName]=useState(""),[email,setEmail]=useState(""),[department,setDepartment]=useState(""),[password,setPassword]=useState(newTemporaryPassword),[busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+ const [name,setName]=useState(""),[email,setEmail]=useState(""),[department,setDepartment]=useState(""),[password,setPassword]=useState(newTemporaryPassword),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loadError,setLoadError]=useState(false),[retry,setRetry]=useState(0);
  useEffect(()=>{dialog.current?.showModal();},[]);
- useEffect(()=>{let active=true;void fetchV3Workspace<Geo>({force:true}).then(g=>{if(active)setGeo(g);}).catch(()=>{if(active)setError("Unable to load company locations.");});return()=>{active=false;};},[retry]);
+ useEffect(()=>{let active=true;void fetchV3Workspace<Geo>({force:true}).then(g=>{if(active)setGeo(g);}).catch(()=>{if(active)setLoadError(true);});return()=>{active=false;};},[retry]);
  const manager=kind==="country_admin",label=manager?"manager":"employee",domain=email.trim().toLowerCase().split("@")[1]||"";
  const company=companies.find(c=>c.domains.some(d=>d.toLowerCase()===domain));
  const countries=(geo?.countries||[]).filter(c=>c.organization_id===company?.id),countryCode=countries.length===1?countries[0].code:countries.some(c=>c.code===countryChoice)?countryChoice:"";
@@ -33,7 +33,8 @@ export default function AccountProvision({kind,companies,onClose,onCreate}:{kind
   {countries.length>1&&<label>Country<select required value={countryCode} onChange={e=>{setCountry(e.target.value);setState("");}}><option value="">Select country</option>{countries.map(c=><option key={c.code} value={c.code}>{c.name}</option>)}</select></label>}
   {!manager&&states.length>1&&<label>State<select required value={stateId} onChange={e=>setState(e.target.value)}><option value="">Select state</option>{states.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
   {!manager&&<label>Department (optional)<input maxLength={100} value={department} onChange={e=>setDepartment(e.target.value)}/></label>}
-  {error&&<p role="alert" className="ep-error">{error}{!geo&&<button type="button" className="ep-button plain" onClick={()=>{setError("");setRetry(v=>v+1);}}><RefreshCw size={14}/> Retry</button>}</p>}
+  {loadError&&<p role="alert" className="ep-error">Unable to load company locations.<button type="button" className="ep-button plain" onClick={()=>{setLoadError(false);setRetry(v=>v+1);}}><RefreshCw size={14}/> Retry</button></p>}
+  {error&&<p role="alert" className="ep-error">{error}</p>}
   <div className="evs-confirm-actions"><button type="button" className="ep-button secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="ep-button primary" disabled={busy||!geo}><UserPlus size={16}/> {busy?"Adding…":"Add "+label}</button></div>
  </form></dialog>;
 }

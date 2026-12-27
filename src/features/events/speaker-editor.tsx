@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import {useState} from "react";
+import type {ReactNode} from "react";
 import {ArrowDown,ArrowUp,ImagePlus,Plus,Trash2} from "lucide-react";
 import {SpeakerGallery} from "@/features/events/speaker-gallery";
 import {makeId,validateSpeakers} from "@/lib/portal-model";
@@ -50,7 +51,13 @@ export async function prepareSpeakerPhoto(file:File):Promise<string>{
  return (await prepareSpeakerPhotoDetails(file)).dataUrl;
 }
 
-export function SpeakerEditor({speakers,onChange}:{speakers:Speaker[];onChange:(speakers:Speaker[])=>void}){
+/** Opens by itself for a new speaker, then stays as the person left it. */
+function MoreDetails({startOpen,children}:{startOpen:boolean;children:ReactNode}){
+ const [open,setOpen]=useState(startOpen);
+ return <details className="se-additional" open={open} onToggle={e=>setOpen(e.currentTarget.open)} onInvalidCapture={()=>setOpen(true)}>{children}</details>;
+}
+export type SpeakerChange=(change:Speaker[]|((latest:Speaker[])=>Speaker[]))=>void;
+export function SpeakerEditor({speakers,onChange,onPhotoBusy}:{speakers:Speaker[];onChange:SpeakerChange;onPhotoBusy:(busy:boolean)=>void}){
  const [error,setError]=useState("");
  const [showPreview,setShowPreview]=useState(false);
  const [uploading,setUploading]=useState<string|null>(null);
@@ -69,10 +76,10 @@ export function SpeakerEditor({speakers,onChange}:{speakers:Speaker[];onChange:(
  }
  async function upload(id:string,file?:File){
   if(!file)return;
-  setUploading(id);setError("");
-  try{const photo=await prepareSpeakerPhotoDetails(file);onChange(speakers.map(s=>s.id===id?{...s,photoDataUrl:photo.dataUrl,photoAspectRatio:photo.aspectRatio,photoAlt:s.name.trim()?s.name.trim()+" speaker photo":"Speaker photo"}:s));}
+  setUploading(id);onPhotoBusy(true);setError("");
+  try{const photo=await prepareSpeakerPhotoDetails(file);/* Processing takes a moment; apply it to whatever has been typed since. */onChange(latest=>latest.map(s=>s.id===id?{...s,photoDataUrl:photo.dataUrl,photoAspectRatio:photo.aspectRatio,photoAlt:s.name.trim()?s.name.trim()+" speaker photo":"Speaker photo"}:s));}
   catch(e){setError(e instanceof Error?e.message:"Unable to process speaker photo.");}
-  finally{setUploading(null);}
+  finally{setUploading(null);onPhotoBusy(false);}
  }
  const complete=speakers.filter(s=>s.name.trim()&&s.jobTitle.trim()&&s.company.trim()&&s.talkTitle.trim()&&s.bio.trim());
  const previewIssue=validateSpeakers(complete);
@@ -102,10 +109,10 @@ export function SpeakerEditor({speakers,onChange}:{speakers:Speaker[];onChange:(
            <span>{speaker.name.trim().split(/\s+/).slice(0,2).map(p=>p.slice(0,1)).join("").toUpperCase()||"SP"}</span>}
        </div>
        <label className="se-upload-label">Speaker photo (JPG, PNG or WebP, max 20 MB)
-         <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading===speaker.id} onChange={e=>{void upload(speaker.id,e.target.files?.[0]);e.target.value="";}}/>
+         <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading!==null} onChange={e=>{void upload(speaker.id,e.target.files?.[0]);e.target.value="";}}/>
        </label>
        {uploading===speaker.id&&<span role="status" className="ep-hint">Processing photo…</span>}
-       {speaker.photoDataUrl&&<button type="button" className="se-remove-photo" onClick={()=>{onChange(speakers.map(x=>x.id===speaker.id?{...x,photoDataUrl:undefined,photoAlt:""}:x));}}>Remove photo</button>}
+       {speaker.photoDataUrl&&<button type="button" className="se-remove-photo" onClick={()=>{onChange(speakers.map(x=>x.id===speaker.id?{...x,photoDataUrl:"",photoAlt:""}:x));}}>Remove photo</button>}
      </div>
      <div className="se-fields">
        <div className="se-fields-grid">
@@ -115,7 +122,7 @@ export function SpeakerEditor({speakers,onChange}:{speakers:Speaker[];onChange:(
          {speaker.invitationEmail?.trim()&&<label className="ep-check"><input type="checkbox" checked={speaker.sendInvitation!==false} onChange={e=>onChange(speakers.map(s=>s.id===speaker.id?{...s,sendInvitation:e.target.checked}:s))}/> Send invitation email when publishing</label>}
          <label className="ep-field">Talk title<input required maxLength={160} value={speaker.talkTitle} onChange={e=>update(speaker.id,"talkTitle",e.target.value)} placeholder="e.g. Practical digital skills"/></label>
        </div>
-       <details className="se-additional" open={!speaker.company.trim()||!speaker.bio.trim()}>
+       <MoreDetails startOpen={!speaker.company.trim()||!speaker.bio.trim()}>
          <summary>Additional information <span>Company and biography required · social links optional</span></summary>
          <div className="se-additional-content">
            <label className="ep-field">Company name <span className="se-required">required</span><input maxLength={120} value={speaker.company} onChange={e=>update(speaker.id,"company",e.target.value)} placeholder="e.g. Elixir Foundation"/></label>
@@ -127,7 +134,7 @@ export function SpeakerEditor({speakers,onChange}:{speakers:Speaker[];onChange:(
              <label className="ep-field">Website (optional)<input type="url" value={speaker.website||""} onChange={e=>update(speaker.id,"website",e.target.value)} placeholder="https://example.com"/></label>
            </div>
          </div>
-       </details>
+       </MoreDetails>
      </div>
     </div>
    </article>)}

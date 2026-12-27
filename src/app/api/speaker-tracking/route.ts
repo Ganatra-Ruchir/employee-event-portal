@@ -4,7 +4,7 @@ import {sqlPool,logAudit} from "@/server/db/server";
 import {hasNullByte,sameOrigin} from "@/server/http";
 import {SCOPE_SQL,trackingScope} from "@/server/modules/speakers/scope";
 import {recipientAllowed,testRecipient} from "@/server/modules/speakers/config";
-import {queueFirstEmail,record,revokeInvitation} from "@/server/modules/speakers/queue";
+import {CURRENT_ADDRESS,queueFirstEmail,record,revokeInvitation} from "@/server/modules/speakers/queue";
 import {mailSummary,runEmailWorker,runEmailWorkerQuietly} from "@/server/workers/email-worker";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -14,8 +14,8 @@ const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"
 // The latest invitation email decides the status shown; notices about changes are in the history.
 const FROM=`FROM speaker_invitations i JOIN events e ON e.id=i.event_id JOIN organizations o ON o.id=e.organization_id
  LEFT JOIN v3_states st ON st.id=e.payload->>'stateId' AND st.organization_id=e.organization_id
- LEFT JOIN LATERAL (SELECT status,sent_at,last_error,available_at FROM speaker_email_jobs WHERE invitation_id=i.id AND kind='invitation' ORDER BY created_at DESC,id LIMIT 1) j ON true
- LEFT JOIN LATERAL (SELECT max(sent_at) AS sent_at FROM speaker_email_jobs WHERE invitation_id=i.id AND kind='invitation' AND status='sent') s ON true
+ LEFT JOIN LATERAL (SELECT status,sent_at,last_error,available_at FROM speaker_email_jobs j WHERE invitation_id=i.id AND kind='invitation' AND ${CURRENT_ADDRESS} ORDER BY (status='superseded'),created_at DESC,id LIMIT 1) j ON true
+ LEFT JOIN LATERAL (SELECT max(sent_at) AS sent_at FROM speaker_email_jobs j WHERE invitation_id=i.id AND kind='invitation' AND status='sent' AND ${CURRENT_ADDRESS}) s ON true
  WHERE ${SCOPE_SQL}`;
 export async function GET(req:NextRequest){
  const scope=await trackingScope(req);
@@ -39,18 +39,19 @@ export async function POST(req:NextRequest){
  if("error" in scope)return reply({error:scope.error},scope.status);
  const body=await req.json().catch(()=>null) as {action?:unknown;id?:unknown}|null;
  if(!body||typeof body.id!=="string"||body.id.length>120||hasNullByte(body)||!["send","retry","resend","revoke"].includes(String(body.action)))return reply({error:"Invalid request"},400);
- const action=String(body.action),client=await sqlPool().connect();
+ const action=String(body.action);
+ // Read before taking a connection: needing a second one while holding the first can stall every request.
+ const mail=await mailSummary(),client=await sqlPool().connect();
  let jobId:string|null=null;
  try{
   await client.query("BEGIN");
   const inv=(await client.query("SELECT i.*,e.status AS event_status,e.starts_at FROM speaker_invitations i JOIN events e ON e.id=i.event_id WHERE i.id=$5 AND "+SCOPE_SQL+" FOR UPDATE OF i",[...scope.args,body.id])).rows[0];
   if(!inv)throw new Refused("Invitation not found",404);
-  const jobs=(await client.query("SELECT id,status,created_at FROM speaker_email_jobs WHERE invitation_id=$1 AND kind='invitation' ORDER BY created_at DESC,id",[inv.id])).rows,last=jobs[0];
+  const jobs=(await client.query("SELECT id,status,created_at FROM speaker_email_jobs WHERE invitation_id=$1 AND kind='invitation' AND COALESCE(recipient_email,$2)=$2 ORDER BY (status='superseded'),created_at DESC,id",[inv.id,inv.recipient_email])).rows,last=jobs[0];
   if(action==="revoke"){
    if(inv.response==="revoked")throw new Refused("This invitation is already revoked.");
    await revokeInvitation(client,{...inv,emailed:jobs.some(j=>["sending","sent","uncertain"].includes(j.status))&&inv.event_status==="published"&&new Date(inv.starts_at)>new Date()&&inv.response!=="declined"},scope.user.id);
   }else{
-   const mail=await mailSummary();
    if(!mail.enabled)throw new Refused("Email sending is switched off for this portal.");
    if(!mail.connection||mail.connection.needs_reconnect)throw new Refused("Connect the Google account first, then try again.");
    if(inv.event_status!=="published")throw new Refused("Publish the event before sending invitations.");

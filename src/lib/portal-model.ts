@@ -36,6 +36,8 @@ export type PortalEvent = {
   id:string; companyId:string; stateId?:string; countryCode?:string; title:string; summary:string; description:string; category:string; format:EventFormat;
   location:string; onlineLink:string; startsAt:string; endsAt:string; capacity:number; deadline:string;
   contactEmail:string; status:EventStatus; cancellationReason:string; createdBy:string;
+  /** Version the server sent. Returned on save so a stale form can't overwrite someone else's change. */
+  updatedAt?:string;
   primarySdg?:number;
   waitlistEnabled?:boolean;
   bannerDataUrl?:string;
@@ -170,7 +172,8 @@ export function cancelLocally(user:Person,event:PortalEvent,data:PortalData,now=
 }
 export const dateText=(s:string)=>new Date(s).toLocaleString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
 export const shortDate=(s:string)=>new Date(s).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
-export const toInput=(s:string)=>{if(!s)return "";const d=new Date(s);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
+/** Built from local parts: offset arithmetic loses seconds for the half-typed years a date field reports. */
+export const toInput=(s:string)=>{if(!s)return "";const d=new Date(s);if(!Number.isFinite(d.getTime()))return "";const two=(n:number)=>String(n).padStart(2,"0");return String(d.getFullYear()).padStart(4,"0")+"-"+two(d.getMonth()+1)+"-"+two(d.getDate())+"T"+two(d.getHours())+":"+two(d.getMinutes());};
 const date=(day:number,hour:number)=>new Date(Date.UTC(2026,10,day,hour-5,30)).toISOString();
 export const initialData:PortalData={
   companies:[

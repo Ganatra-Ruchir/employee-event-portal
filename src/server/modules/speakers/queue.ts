@@ -3,11 +3,12 @@ import {createHash,randomUUID} from "node:crypto";
 import type {PoolClient} from "pg";
 import type {PortalEvent,Speaker} from "@/lib/portal-model";
 import {sendingEnabled} from "@/server/modules/speakers/config";
+import {validWorkEmail} from "@/lib/people/location-validation";
 type Db=Pick<PoolClient,"query">;
 export class InvitationError extends Error {}
 /** undefined email = leave the saved address alone; "" = remove it. */
 export type SpeakerInvite={speakerId:string;email?:string;send:boolean;name:string;company:string;talk:string};
-export const validEmail=(email:string)=>email.length<=254&&/^[^\s@<>",;:]+@[^\s@<>",;:]+\.[^\s@<>",;:]+$/.test(email);
+export const validEmail=(email:string)=>validWorkEmail(email);
 /** `raw` is what the browser sent; `clean` is the same list after sanitizing, in the same order. */
 export function parseSpeakerInvites(raw:Speaker[],clean:Speaker[]):SpeakerInvite[]{
  const seen=new Set<string>();
@@ -27,7 +28,9 @@ export function eventRevision(e:Pick<PortalEvent,"startsAt"|"endsAt"|"format"|"l
 export async function record(db:Db,action:string,ids:{invitationId?:string|null;jobId?:string|null;eventId?:string|null;actorId?:string|null},detail=""){
  await db.query("INSERT INTO speaker_email_history(invitation_id,job_id,event_id,actor_user_id,action,detail) VALUES($1,$2,$3,$4,$5,$6)",[ids.invitationId||null,ids.jobId||null,ids.eventId||null,ids.actorId||null,action,detail.slice(0,300)]);
 }
-const EMAILED="EXISTS (SELECT 1 FROM speaker_email_jobs j WHERE j.invitation_id=i.id AND j.kind='invitation' AND j.status IN ('sending','sent','uncertain'))";
+/** Emails to an address that has since been replaced don't count for the new one. */
+export const CURRENT_ADDRESS="COALESCE(j.recipient_email,i.recipient_email)=i.recipient_email";
+const EMAILED="EXISTS (SELECT 1 FROM speaker_email_jobs j WHERE j.invitation_id=i.id AND "+CURRENT_ADDRESS+" AND j.kind='invitation' AND j.status IN ('sending','sent','uncertain'))";
 async function supersede(db:Db,where:string,args:unknown[],reason:string){
  const r=await db.query("UPDATE speaker_email_jobs SET status='superseded',last_error=$1 WHERE status='queued' AND "+where+" RETURNING id,invitation_id,event_id",[reason,...args]);
  for(const j of r.rows)await record(db,"superseded",{jobId:j.id,invitationId:j.invitation_id,eventId:j.event_id},reason);
@@ -53,7 +56,7 @@ export async function revokeInvitation(db:Db,inv:{id:string;event_id:string;reci
 export async function syncSpeakerInvitations(db:Db,eventId:string,published:boolean,invites:SpeakerInvite[],actorId:string){
  const rows=(await db.query("SELECT i.*,"+EMAILED+" AS emailed FROM speaker_invitations i WHERE i.event_id=$1 FOR UPDATE OF i",[eventId])).rows;
  const bySpeaker=new Map(rows.map(r=>[r.speaker_id as string,r])),kept=new Set(invites.map(i=>i.speakerId));
- for(const old of rows)if(!kept.has(old.speaker_id)&&old.response!=="revoked"){
+ for(const old of rows)if(!kept.has(old.speaker_id)&&!["revoked","declined"].includes(old.response)){
   if(old.emailed)await revokeInvitation(db,old,actorId);else await db.query("DELETE FROM speaker_invitations WHERE id=$1",[old.id]);
  }
  for(const s of invites){
@@ -63,16 +66,21 @@ export async function syncSpeakerInvitations(db:Db,eventId:string,published:bool
    inv=(await db.query("INSERT INTO speaker_invitations(id,event_id,speaker_id,recipient_email,speaker_name,speaker_company,talk_title,send_on_publish) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",[randomUUID(),eventId,s.speakerId,s.email,s.name,s.company,s.talk,s.send])).rows[0];
   }else{
    if(s.email===""&&!inv.emailed){await db.query("DELETE FROM speaker_invitations WHERE id=$1",[inv.id]);continue;}
+   if(s.email===""&&!["revoked","declined"].includes(inv.response))throw new InvitationError(s.name+" has already been emailed. To remove the address, revoke that invitation in Tracking first.");
    const changed=Boolean(s.email)&&s.email!==inv.recipient_email;
    if(changed&&inv.emailed&&inv.response!=="revoked")throw new InvitationError(s.name+" has already been emailed at the old address. Revoke that invitation in Tracking first.");
    if(changed){
-    await supersede(db,"invitation_id=$2",[inv.id],"Email address changed");
+    await supersede(db,"invitation_id=$2 AND kind<>'revoked'",[inv.id],"Email address changed");
     await db.query("UPDATE speaker_invitations SET recipient_email=$2,response='pending',responded_at=NULL,revoked_at=NULL,token_hash=NULL,generation=generation+1 WHERE id=$1",[inv.id,s.email]);
    }
    inv=(await db.query("UPDATE speaker_invitations SET speaker_name=$2,speaker_company=$3,talk_title=$4,send_on_publish=CASE WHEN $6::bool THEN $5 ELSE send_on_publish END WHERE id=$1 RETURNING *",[inv.id,s.name,s.company,s.talk,s.send,s.email!==undefined])).rows[0];
   }
   if(published&&sendingEnabled()&&inv.send_on_publish&&inv.response==="pending")await queueFirstEmail(db,inv,actorId);
  }
+}
+/** Links work until the event starts, or 30 days after the email. Keeps that true when the event moves. */
+export async function moveInvitationExpiry(db:Db,eventId:string,startsAt:string){
+ await db.query("UPDATE speaker_invitations i SET expires_at=LEAST($2::timestamptz,COALESCE((SELECT max(COALESCE(j.sent_at,j.send_started_at)) FROM speaker_email_jobs j WHERE j.invitation_id=i.id AND j.kind='invitation' AND j.status IN ('sending','sent','uncertain')),now())+interval '30 days') WHERE i.event_id=$1 AND i.token_hash IS NOT NULL",[eventId,startsAt]);
 }
 /** Tells registered people and invited speakers about a new date or place, or a cancellation. */
 export async function queueEventNotices(db:Db,eventId:string,kind:"event_update"|"cancellation",revision:string|null,actorId:string){

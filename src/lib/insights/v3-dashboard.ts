@@ -3,9 +3,10 @@ import type {PortalData} from "@/lib/portal-model";
 export type DashboardMember={user_id:string;level:string;state_id:string|null;branch_id:string|null;organization_id:string;status?:string|null};
 export type DashboardState={id:string;name:string};
 export type DashboardBranch={id:string;state_id:string};
-export function monthBounds(now:number):[number,number]{
+/** The calendar month in India time, `offset` months from now (-1 is last month). */
+export function monthBounds(now:number,offset=0):[number,number]{
  const d=new Date(now+19800000);
- return [Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)-19800000,Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)-19800000];
+ return [Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+offset,1)-19800000,Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+offset+1,1)-19800000];
 }
 export function peopleMetrics(members:DashboardMember[],data:PortalData,now:number){
  const employees=members.filter(m=>m.level==="employee");

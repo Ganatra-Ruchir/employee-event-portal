@@ -1,6 +1,6 @@
 /** Creating, editing, repeating and cancelling events. */
 import {after} from "next/server";
-import {InvitationError,eventRevision,parseSpeakerInvites,queueEventNotices,syncSpeakerInvitations} from "@/server/modules/speakers/queue";
+import {InvitationError,eventRevision,parseSpeakerInvites,moveInvitationExpiry,queueEventNotices,syncSpeakerInvitations} from "@/server/modules/speakers/queue";
 import type {SpeakerInvite} from "@/server/modules/speakers/queue";
 import {runEmailWorkerQuietly} from "@/server/workers/email-worker";
 import {randomUUID} from "node:crypto";
@@ -10,8 +10,9 @@ import {validateEvent, scheduleIssue} from "@/lib/portal-model";
 import {storeEventImages, MediaInputError} from "@/server/media/storage";
 import type {PortalEvent, Speaker} from "@/lib/portal-model";
 import {error, text, denied} from "@/server/portal/responses";
-import {requireCompanyAdmin, eventEditorState, eventEditorCountry, jsonPayload} from "@/server/portal/access";
+import {requireCompanyAdmin, eventEditorState, eventEditorCountry, managesLegacyEvent, jsonPayload} from "@/server/portal/access";
 import {getSnapshot} from "@/server/portal/snapshot-response";
+import {fillFreePlaces} from "@/server/portal/actions/registrations";
 import type {ActionContext} from "@/server/portal/action-context";
 
 export async function handleEventsAction({action,args,user}:ActionContext){
@@ -21,7 +22,7 @@ export async function handleEventsAction({action,args,user}:ActionContext){
    if(!found||found.organization_id!==user.companyId)return denied();
    const source=found.payload as PortalEvent;
    const companyAdmin=requireCompanyAdmin(user,source.companyId),state=companyAdmin?null:await eventEditorState(user,source.companyId),country=await eventEditorCountry(user,source.companyId);
-   if(!companyAdmin&&!state||process.env.PORTAL_V3_ENABLED==="true"&&!country||state&&source.stateId!==state||country&&source.countryCode&&source.countryCode!==country||country&&!source.countryCode&&!source.stateId&&found.created_by!==user.id)return denied();
+   if(!companyAdmin&&!state||process.env.PORTAL_V3_ENABLED==="true"&&!country||state&&source.stateId!==state||country&&source.countryCode&&source.countryCode!==country||country&&!source.countryCode&&!source.stateId&&!await managesLegacyEvent(user,user.companyId!,found.created_by,country))return denied();
    if(source.stateId&&!(await pool.query("SELECT 1 FROM v3_states WHERE id=$1 AND organization_id=$2 AND ($3::text IS NULL OR country_code=$3)",[source.stateId,user.companyId,country])).rowCount)return denied();
    let drafts:PortalEvent[];try{drafts=makeRecurringDrafts({...source,countryCode:country||source.countryCode||undefined},{count:Number(args.count),intervalDays:Number(args.intervalDays),firstStart:text(args.firstStart,40),createdBy:user.id,contactEmail:user.email,id:()=>makeToken()});}catch(e){return error(e instanceof Error?e.message:"Invalid recurring event");}
    for(const e of drafts){const issue=scheduleIssue(e.startsAt,e.endsAt)||validateEvent(e,{companies:[],users:[],events:[],registrations:[],invitations:[]});if(issue)return error(issue);}
@@ -70,6 +71,8 @@ export async function handleEventsAction({action,args,user}:ActionContext){
    // so the full portal snapshot (with every image) doesn't need to be loaded here.
    const issue=validateEvent(event,{companies:[],users:[],events:[],registrations:[],invitations:[]});
    if(issue)return error(issue);
+   // One format for every stored time, whatever the caller sent.
+   event.startsAt=new Date(event.startsAt).toISOString();event.endsAt=new Date(event.endsAt).toISOString();if(event.deadline)event.deadline=new Date(event.deadline).toISOString();
    const now=Date.now(),startMs=new Date(event.startsAt).getTime();
    // Past events can still be edited (e.g. fixing a typo), but a new or moved start time must be in the future.
    // Compare instants, not strings: older rows store the same time in other ISO formats.
@@ -83,7 +86,7 @@ export async function handleEventsAction({action,args,user}:ActionContext){
    if(!sameTime(prior?.startsAt,event.startsAt)&&startMs<=now)return error("The event start time must be in the future.");
    if(!sameTime(prior?.startsAt,event.startsAt)||!sameTime(prior?.endsAt,event.endsAt)){const range=scheduleIssue(event.startsAt,event.endsAt,now);if(range)return error(range);}
    if(event.status==="published"&&prior?.status!=="published"&&startMs<=now)return error("This event has already started, so it can't be published.");
-   if(event.deadline&&!sameTime(prior?.deadline,event.deadline)&&new Date(event.deadline).getTime()<=now)return error("The registration deadline must be in the future.");
+   if(event.deadline&&(!sameTime(prior?.deadline,event.deadline)||event.status==="published"&&prior?.status!=="published")&&new Date(event.deadline).getTime()<=now)return error("The registration deadline must be in the future.");
    if(!prior&&event.status==="cancelled")return error("A new event can be saved as a draft or published.");
    let sanitized:PortalEvent;
    try{sanitized=await storeEventImages(event,prior);}catch(e){if(e instanceof MediaInputError)return error(e.message);throw e;}
@@ -93,6 +96,9 @@ export async function handleEventsAction({action,args,user}:ActionContext){
    try{
     await client.query("BEGIN");
     const present=await client.query("SELECT * FROM events WHERE id=$1 FOR UPDATE",[event.id]);
+    // The editor sends back the version it opened, so two people can't silently undo each other's changes.
+    const openedVersion=(e as {updatedAt?:unknown}).updatedAt;
+    if(present.rowCount&&typeof openedVersion==="string"&&openedVersion!==(await client.query("SELECT updated_at::text AS v FROM events WHERE id=$1",[event.id])).rows[0].v){await client.query("ROLLBACK");return error("Someone else changed this event after you opened it. Copy anything you need, then reopen it and make your changes again.",409);}
     if(present.rowCount){
       if(present.rows[0].status==="cancelled"||present.rows[0].status==="published"&&event.status==="draft"){await client.query("ROLLBACK");return error("Event status changed. Refresh before editing.",409);}
       if(present.rows[0].status==="published"&&new Date(present.rows[0].starts_at).getTime()<=Date.now()&&(!sameTime(present.rows[0].starts_at,event.startsAt)||!sameTime(present.rows[0].ends_at,event.endsAt))){await client.query("ROLLBACK");return error("Event dates are locked after the start.",409);}
@@ -103,11 +109,7 @@ export async function handleEventsAction({action,args,user}:ActionContext){
       await client.query("UPDATE events SET title=$1,status=$2,starts_at=$3,ends_at=$4,capacity=$5,waitlist_enabled=$6,payload=$7::jsonb,updated_at=now() WHERE id=$8",
        [event.title,event.status,event.startsAt,event.endsAt,cap,event.waitlistEnabled!==false,payload,event.id]);
       if(event.status==="published"&&new Date(event.startsAt)>new Date()){
-       const openSlots=Math.max(0,cap-Number(reserved.rows[0].count));
-       if(openSlots>0){
-        const waiting=await client.query("SELECT r.id FROM registrations r JOIN users u ON u.id=r.user_id JOIN organizations o ON o.id=u.organization_id WHERE r.event_id=$1 AND r.status='waitlisted' AND u.status='active' AND u.verified=true AND u.must_change_password=false AND o.status='active' ORDER BY r.waitlisted_at,r.id LIMIT $2 FOR UPDATE OF r",[event.id,openSlots]);
-        for(const item of waiting.rows)await client.query("UPDATE registrations SET status='going',promoted_at=now() WHERE id=$1",[item.id]);
-       }
+       await fillFreePlaces(client,event.id,cap);
       }
     }else{
       await client.query("INSERT INTO events(id,organization_id,created_by,title,status,starts_at,ends_at,capacity,waitlist_enabled,payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)",
@@ -115,7 +117,9 @@ export async function handleEventsAction({action,args,user}:ActionContext){
     }
     const before=present.rows[0],future=starts>new Date();
     if(event.status!=="cancelled")await syncSpeakerInvitations(client,event.id,event.status==="published"&&future,invites,user.id);
-    if(before?.status==="published"&&event.status==="cancelled")await queueEventNotices(client,event.id,"cancellation",null,user.id);
+    if(before&&!sameTime(new Date(before.starts_at).toISOString(),event.startsAt))await moveInvitationExpiry(client,event.id,event.startsAt);
+    // Nobody needs to hear that an event which already took place is off.
+    if(before?.status==="published"&&event.status==="cancelled"&&ends>new Date())await queueEventNotices(client,event.id,"cancellation",null,user.id);
     else if(before?.status==="published"&&event.status==="published"&&future&&eventRevision(before.payload)!==eventRevision(sanitized))await queueEventNotices(client,event.id,"event_update",eventRevision(sanitized),user.id);
     await logAudit(client,user,"event.save",event.id);
     await client.query("COMMIT");
@@ -135,23 +139,22 @@ export async function handleEventsAction({action,args,user}:ActionContext){
    if(!companyAdmin&&(!assignedState||found.rows[0].payload?.stateId!==assignedState))return denied();
    if(editorCountry&&found.rows[0].payload?.countryCode&&found.rows[0].payload.countryCode!==editorCountry)return denied();
    if(found.rows[0].payload?.status==="cancelled")return error("This event is already cancelled.",409);
-   if(new Date(found.rows[0].payload?.endsAt||0).getTime()<=Date.now()){
-    const credits=await pool.query("SELECT 1 FROM v3_contributions WHERE event_id=$1 LIMIT 1",[id]);
-    if(credits.rowCount)return error("Completed events with verified contributions cannot be cancelled.",409);
-   }
    const client=await pool.connect();
    try{
    await client.query("BEGIN");
+   const over=(await client.query("SELECT ends_at<=now() AS over FROM events WHERE id=$1 FOR UPDATE",[id])).rows[0]?.over===true;
+   // Checked while the event is locked, so attendance saved at the same moment is seen.
+   if(over&&(await client.query("SELECT 1 FROM v3_contributions WHERE event_id=$1 LIMIT 1",[id])).rowCount){await client.query("ROLLBACK");return error("Completed events with verified contributions cannot be cancelled.",409);}
    const changed=await client.query(
     // Merge into the current row so an edit saved at the same moment isn't overwritten.
     "UPDATE events SET status='cancelled',payload=payload||jsonb_build_object('status','cancelled','cancellationReason',$1::text),updated_at=now() WHERE id=$2 AND organization_id=$3 AND status<>'cancelled' AND "+
     "(($4::bool=true AND ($5::text IS NULL OR payload->>'countryCode'=$5 OR (payload->>'countryCode' IS NULL AND "+
-    "(created_by=$6 OR payload->>'stateId' IN (SELECT id FROM v3_states WHERE organization_id=$3 AND country_code=$5))))) OR "+
+    "(created_by=$6 OR (payload->>'stateId' IS NULL AND created_by IN (SELECT user_id FROM v3_memberships WHERE organization_id=$3 AND country_code=$5 AND level='country_admin')) OR payload->>'stateId' IN (SELECT id FROM v3_states WHERE organization_id=$3 AND country_code=$5))))) OR "+
     "($4::bool=false AND payload->>'stateId'=$7 AND (payload->>'countryCode' IS NULL OR payload->>'countryCode'=$5))) RETURNING id,starts_at",
     [text(args.reason,500),id,user.companyId,companyAdmin,editorCountry,user.id,assignedState]);
    if(!changed.rowCount){await client.query("ROLLBACK");return denied();}
    await logAudit(client,user,"event.cancel",id);
-   if(found.rows[0].payload?.status==="published")await queueEventNotices(client,id,"cancellation",null,user.id);
+   if(found.rows[0].payload?.status==="published"&&!over)await queueEventNotices(client,id,"cancellation",null,user.id);
    await client.query("COMMIT");
    }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
    after(runEmailWorkerQuietly);

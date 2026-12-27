@@ -9,6 +9,8 @@ import {navigationForLevel} from "@/lib/access/v3-navigation";
 import {portalPath,eventPath,companyPath,otherAccountsPath,resolvePortalLocation,needsPortalLogin,type CompanySection} from "@/lib/access/portal-routing";
 import {invalidateV3Workspace,fetchV3Workspace} from "@/lib/client/v3-client-cache";
 import {fetchPortalSnapshot,invalidatePortalSnapshot} from "@/lib/client/portal-client-cache";
+import {employeeId} from "@/lib/events/event-attendance";
+import {hasUnsaved} from "@/lib/client/unsaved";
 import {createDemoData,DEMO_DATA_VERSION} from "@/lib/demo/demo-data";
 import {GoingFaces, EventCover} from "@/features/events/event-discovery";
 import dynamic from "next/dynamic";
@@ -112,6 +114,7 @@ function PortalApplication(){
   const [inviteCountry,setInviteCountry]=useState("");
   const [inviteCountries,setInviteCountries]=useState<{organization_id:string;code:string;name:string}[]>([]);
   const [inviteError,setInviteError]=useState("");
+  const [inviteLoadFailed,setInviteLoadFailed]=useState(false),[inviteRetry,setInviteRetry]=useState(0);
   const [approvalPerson,setApprovalPerson]=useState<Person|null>(null);
   const [profileMode,setProfileMode]=useState<"view"|"edit"|"security">("view");
   const [profileName,setProfileName]=useState<string|null>(null);
@@ -128,15 +131,19 @@ function PortalApplication(){
   const [profileCurrentPw,setProfileCurrentPw]=useState("");
   const [provisionOpen,setProvisionOpen]=useState<"employee"|"country_admin"|null>(null);
   const [resetResult,setResetResult]=useState<{email:string;temporaryPassword:string}|null>(null);
+  const [profilePwConfirm,setProfilePwConfirm]=useState("");
+  const [profileError,setProfileError]=useState("");
+  const [profileSuccess,setProfileSuccess]=useState("");
+  // Typed names and passwords must never carry over to another form or another person.
+  const clearProfileDraft=useCallback(()=>{
+    setProfileName(null);setProfileDepartment(null);setProfileJobTitle(null);setProfilePhone(null);setProfilePw("");setProfilePwConfirm("");setProfileCurrentPw("");setProfileError("");
+  },[]);
   // The server no longer recognizes this session (expired, suspended or signed out elsewhere).
   const endSession=useCallback(()=>{
     invalidateV3Workspace();setSession(null);setRemoteRole(null);setRemoteStateId(null);setRemoteCountryCode(null);
     setData({companies:[],users:[],events:[],registrations:[],invitations:[]});setEditingEvent(null);setSelectedCompany(null);setCompanySection("accounts");setResetResult(null);setProvisionOpen(null);setRootEditId(null);setApprovalPerson(null);
-    setAuthMessage("Your session has ended. Sign in again to continue.");setShowAuth(true);
-  },[]);
-  const [profilePwConfirm,setProfilePwConfirm]=useState("");
-  const [profileError,setProfileError]=useState("");
-  const [profileSuccess,setProfileSuccess]=useState("");
+    clearProfileDraft();setProfileSuccess("");setAuthMessage("Your session has ended. Sign in again to continue.");setShowAuth(true);
+  },[clearProfileDraft]);
   useEffect(()=>{
     void Promise.resolve().then(async()=>{
       // Sample data is only for the local browser demo. A deployed site without a database shows an error instead.
@@ -179,6 +186,8 @@ function PortalApplication(){
   },[]);
   useEffect(()=>{if(remote||!session)return;const timer=window.setInterval(()=>setNow(Date.now()),30000);return ()=>window.clearInterval(timer);},[remote,session]);
   const requestRevision=useRef(0),activeWrites=useRef(0);
+  // Signing out cancels the save in progress and makes late replies from the old session harmless.
+  const currentWrite=useRef<{action:string;controller:AbortController}|null>(null),sessionEpoch=useRef(0);
   const [savingAction,setSavingAction]=useState(false);
   // Refresh the database feed while employees are signed in so newly
   // published events also reach the reminder bell without reloading.
@@ -192,6 +201,8 @@ function PortalApplication(){
         const {ok,payload}=await fetchPortalSnapshot();
         if(disposed||revision!==requestRevision.current||activeWrites.current||!ok)return;
         if(payload.enabled&&!payload.currentId){endSession();return;}
+        // Someone else signed in from another tab: never keep showing one person while acting as another.
+        if(payload.enabled&&payload.currentId!==session){window.location.reload();return;}
         if(payload.enabled&&payload.currentId===session&&payload.data){
           setData(payload.data);setNow(Date.now());
           setRemoteRole(payload.accessLevel||null);setRemoteStateId(payload.accessStateId||null);setRemoteCountryCode(payload.accessCountryCode||null);
@@ -203,19 +214,33 @@ function PortalApplication(){
     return ()=>{disposed=true;window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
   },[remote,session,endSession]);
   const remoteRequest=async(action:string,args:Record<string,unknown>={}):Promise<{error?:string;data?:PortalData;currentId?:string;message?:string;accessLevel?:"root"|"country_admin"|"state_admin"|"employee";accessStateId?:string|null;accessCountryCode?:string|null}>=>{
-    if(activeWrites.current)return {error:"Another change is being saved. Try again shortly."};
+    const signingOut=action==="logout";
+    if(activeWrites.current&&(!signingOut||currentWrite.current?.action==="logout"))return {error:signingOut?"Already signing you out. One moment.":"Another change is being saved. Try again shortly."};
+    if(signingOut)currentWrite.current?.controller.abort();
+    const write={action,controller:new AbortController()};currentWrite.current=write;
+    let timedOut=false;
+    const timer=window.setTimeout(()=>{timedOut=true;write.controller.abort();},signingOut?10_000:30_000);
     activeWrites.current++;setSavingAction(true);requestRevision.current++;invalidatePortalSnapshot();
     try{
-      const r=await fetch("/api/portal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,args}),cache:"no-store"});
+      const r=await fetch("/api/portal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,args,as:action==="login"||signingOut?undefined:session||undefined}),cache:"no-store",signal:write.controller.signal});
       const result=await r.json();
       if(r.status===401&&action!=="login")endSession();
+      if(r.status===412)window.setTimeout(()=>window.location.reload(),2500);
       if(!r.ok)return {error:result.error||"Request failed"};
       return result;
-    }catch{return {error:"Unable to reach the database server"};}finally{activeWrites.current--;setSavingAction(false);requestRevision.current++;invalidatePortalSnapshot();}
+    }catch{
+      if(timedOut)return {error:signingOut?"Sign out took too long, so you may still be signed in. Check your connection and try again.":action==="login"?"Sign in took too long. Check your connection and try again.":"This is taking too long. Your change may still have been saved, so refresh the page before trying again."};
+      return {error:write.controller.signal.aborted?"Stopped because you signed out.":"Unable to reach the database server"};
+    }finally{
+      window.clearTimeout(timer);if(currentWrite.current===write)currentWrite.current=null;
+      activeWrites.current--;setSavingAction(activeWrites.current>0);requestRevision.current++;invalidatePortalSnapshot();
+    }
   };
   const remoteRefresh=async()=>{
+    const epoch=sessionEpoch.current;
     try{
       const {ok,payload:json}=await fetchPortalSnapshot();
+      if(epoch!==sessionEpoch.current)return false;
       if(ok&&json.data){setData(json.data);setRemoteRole(json.accessLevel||null);setRemoteStateId(json.accessStateId||null);setRemoteCountryCode(json.accessCountryCode||null);setSession(json.currentId||null);return true;}
     }catch{}
     return false;
@@ -255,10 +280,10 @@ function PortalApplication(){
     if(!remote||current?.role!=="platform_admin"||view!=="invitations")return;
     let active=true;
     void fetchV3Workspace<{countries?:{organization_id:string;code:string;name:string}[]}>().then(payload=>{
-      if(active)setInviteCountries(Array.isArray(payload.countries)?payload.countries:[]);
-    }).catch(()=>{if(active)setInviteCountries([]);});
+      if(active){setInviteCountries(Array.isArray(payload.countries)?payload.countries:[]);setInviteLoadFailed(false);}
+    }).catch(()=>{if(active){setInviteCountries([]);setInviteLoadFailed(true);}});
     return()=>{active=false;};
-  },[remote,current?.id,current?.role,view]);
+  },[remote,current?.id,current?.role,view,inviteRetry]);
   const inviteCountryOptions=inviteCountries.filter(c=>c.organization_id===inviteCompany);
   const isStateAdmin=Boolean(current&&(remote?remoteRole==="state_admin":previewActor(current,data).level==="state_admin"));
   const isCountryAdmin=Boolean(current&&(remote?remoteRole==="country_admin":previewActor(current,data).level==="country_admin"));
@@ -272,12 +297,22 @@ function PortalApplication(){
   const roleNavigation=navigationForLevel(effectiveLevel);
   const dailyNav=roleNavigation.daily;
   const settingsNav=roleNavigation.settings;
-  const nav=[...dailyNav,...settingsNav];
-  const restoredRouteKey=useRef("");
+  // An organization admin whose country isn't set yet can sign in, but the server allows them nothing to manage.
+  const unassignedAdmin=Boolean(remote&&current?.role==="company_admin"&&!isCountryAdmin);
+  const nav=[...dailyNav,...settingsNav].filter(v=>!unassignedAdmin||v!=="achievements");
+  const restoredRouteKey=useRef(""),shownPath=useRef("/");
+  useEffect(()=>{shownPath.current=window.location.pathname+window.location.search;});
+  // Before signing in, Back and Forward move between the landing page and the login form.
+  useEffect(()=>{
+    if(session)return;
+    const sync=()=>setShowAuth(needsPortalLogin(window.location.pathname,window.location.search));
+    window.addEventListener("popstate",sync);return ()=>window.removeEventListener("popstate",sync);
+  },[session]);
   const navKey=nav.join(",");
   useEffect(()=>{
     if(!ready||!current){restoredRouteKey.current="";return;}
     const restore=()=>{
+      if(hasUnsaved()&&!window.confirm("Discard unsaved changes? What you entered on this page has not been saved.")){window.history.pushState(null,"",shownPath.current);return;}
       const target=resolvePortalLocation(window.location.pathname,window.location.search,nav,id=>{
         const event=data.events.find(e=>e.id===id);
         return !!event&&eventAccess(current,event,data)&&(effectiveLevel!=="employee"||event.status==="published"||event.status==="cancelled"&&data.registrations.some(r=>r.eventId===event.id&&r.userId===current.id&&r.status!=="cancelled"));
@@ -291,7 +326,7 @@ function PortalApplication(){
     window.addEventListener("popstate",restore);return ()=>window.removeEventListener("popstate",restore);
   },[ready,current,data,navKey,effectiveLevel]);
   const goto=(v:View)=>{
-    if(v==="profile")setProfileMode("view");
+    clearProfileDraft();if(v==="profile")setProfileMode("view");
     if(v!=="event"&&v!=="eventForm"&&v!=="companyForm"){
       if(!nav.includes(v)&&v!=="profile")v="home";
       const path=portalPath(v);
@@ -301,6 +336,11 @@ function PortalApplication(){
     setSelectedCompany(null);setCompanySection("accounts");setProvisionOpen(null);setRootEditId(null);setApprovalPerson(null);
     setView(v);setNotice("");setAccountMenuOpen(false);setShowAttendees(false);setMenu(false);setDirectorySearch("");
     window.scrollTo({top:0});
+  };
+  /** For menus: asks before throwing away an unfinished form. */
+  const leave=async(go:()=>void)=>{
+    if(hasUnsaved()&&!(await confirmAction({title:"Discard unsaved changes?",message:"What you entered on this page has not been saved.",confirmLabel:"Discard changes",danger:true})).confirmed)return;
+    go();
   };
   const openCompany=(id:string|null,section:CompanySection="accounts")=>{
     if(current?.role!=="platform_admin")return;
@@ -369,7 +409,7 @@ function PortalApplication(){
   async function logout(){
     // Wait for the server to revoke the session; otherwise a quick refresh signs the user straight back in.
     if(remote){const result=await remoteRequest("logout");if(result.error){setNotice(result.error);return;}}
-    invalidateV3Workspace();setRemoteRole(null);setRemoteStateId(null);setRemoteCountryCode(null);setSession(null);setSignedOut(false);setShowAuth(false);setResetResult(null);try{localStorage.removeItem(SESSION);}catch{}setView("home");window.history.replaceState(null,"","/");
+    sessionEpoch.current++;clearProfileDraft();setProfileSuccess("");setEditingEvent(null);invalidateV3Workspace();setRemoteRole(null);setRemoteStateId(null);setRemoteCountryCode(null);setSession(null);setSignedOut(false);setShowAuth(false);setResetResult(null);try{localStorage.removeItem(SESSION);}catch{}setView("home");window.history.replaceState(null,"","/");
   }
 
   async function saveEvent(e:PortalEvent):Promise<string|null>{
@@ -386,7 +426,18 @@ function PortalApplication(){
     const {confirmed}=await confirmAction({title:cancel?"Cancel your registration?":"Register for this event?",message:cancel?"Your place may be released to another volunteer.":event.title+" — "+(remainingPlaces(event,data)===0?"Join the waitlist.":"Confirm your attendance commitment."),confirmLabel:cancel?"Cancel registration":remainingPlaces(event,data)===0?"Join waitlist":"Confirm registration",danger:cancel});
     if(!confirmed||activeWrites.current)return;
     const joining=!cancel&&remainingPlaces(event,data)>0;
-    if(remote){if(await remoteAction(cancel?"cancelRegistration":"register",{eventId:event.id},cancel?"Registration cancelled.":joining?"Registration confirmed.":"You joined the waitlist.")&&joining)setCelebration(Date.now());return;}
+    if(remote){
+      const result=await remoteRequest(cancel?"cancelRegistration":"register",{eventId:event.id});
+      if(result.error){setNotice(result.error);return;}
+      invalidateV3Workspace();
+      if(!result.data){await remoteRefresh();setNotice("Saved. Check your registration below.");return;}
+      setData(result.data);
+      // Say what the server decided: the last place may have gone since this page loaded.
+      const going=result.data.registrations.find(r=>r.eventId===event.id&&r.userId===current.id)?.status==="going";
+      setNotice(cancel?"Registration cancelled.":going?"Registration confirmed.":"You joined the waitlist.");
+      if(!cancel&&going)setCelebration(Date.now());
+      return;
+    }
     const output=cancel?cancelLocally(current,event,data):registerLocally(current,event,data);
     if(output.error)flash(output.error);else if(save(output.data))flash(cancel?"Registration cancelled.":output.data.registrations.find(r=>r.eventId===event.id&&r.userId===current.id)?.status==="waitlisted"?"You joined the waitlist.":"Registration confirmed.");
     if(!output.error&&joining)setCelebration(Date.now());
@@ -472,7 +523,7 @@ function PortalApplication(){
       if(profilePw&&profilePw!==profilePwConfirm){setProfileError("The new passwords do not match.");return;}
       if(profilePw&&profilePw.length<12){setProfileError("Use at least 12 characters for your new password.");return;}
       if(profilePw&&!profileCurrentPw){setProfileError("Enter your current password to set a new one.");return;}
-      const result=await remoteRequest("profile",{fullName:profileName??current.fullName,department:profileDepartment??current.department,jobTitle:profileJobTitle??current.jobTitle??"",phone:profilePhone??current.phone??"",password:profilePw,currentPassword:profileCurrentPw});
+      const result=await remoteRequest("profile",{fullName:profileName??current.fullName,department:profileDepartment??current.department,jobTitle:profileJobTitle??current.jobTitle??"",phone:profilePhone??current.phone??"",...(profileMode==="security"?{password:profilePw,currentPassword:profileCurrentPw}:{})});
       if(result.error){setProfileError(result.error);return;}
       const changed=Boolean(profilePw);
       if(result.data)setData(result.data);setProfilePw("");setProfilePwConfirm("");setProfileCurrentPw("");setProfileError("");
@@ -568,20 +619,20 @@ function PortalApplication(){
       <div className="ep-top-left"><button className="ep-menu" aria-label="Toggle navigation" onClick={()=>setMenu(!menu)}><Menu size={20}/></button><span className="ep-brand"><span className="cc-brand-mark" aria-hidden="true">E</span>Employee Volunteer System</span><span className="ep-divider-line"/><span className="ep-context">{current.role==="platform_admin"?"Platform management":company?.name||"Company events"}</span></div>
       <nav className="ep-top-navigation" aria-label="Main navigation">
         <div className="ep-nav-title">{isStateAdmin?"State admin":roleName(current.role)}</div>
-        {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>goto(v)}>{v==="home"?<LayoutDashboard size={18}/>:(v==="events"||v==="calendar")?<CalendarDays size={18}/>:v==="achievements"?<Award size={18}/>:v==="companies"?<Building2 size={18}/>:(v==="invitations"||v==="tracking")?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||isStateAdmin?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
+        {nav.map((v,i)=><div className="cc-nav-entry" key={v}>{i===dailyNav.length&&<div className="cc-nav-group-title">Administration & settings</div>}<button key={v} data-view={v} aria-current={view===v?"page":undefined} className={"ep-nav-link"+(view===v?" active":"")} onClick={()=>void leave(()=>goto(v))}>{v==="home"?<LayoutDashboard size={18}/>:(v==="events"||v==="calendar")?<CalendarDays size={18}/>:v==="achievements"?<Award size={18}/>:v==="companies"?<Building2 size={18}/>:(v==="invitations"||v==="tracking")?<Mail size={18}/>:v==="profile"?<UserRound size={18}/>:v==="hierarchy"?<Network size={18}/>:v==="attendance"?<UserRoundCheck size={18}/>:<Users size={18}/>} {v==="home"?(current.role==="platform_admin"?"Overview":current.role==="company_admin"||isStateAdmin?"Dashboard":"My impact"):v==="hierarchy"&&current.role==="platform_admin"?"Global hierarchy":pageName(v)}</button></div>)}
       </nav>
  
       <div className="ep-top-right">
-        {current.role==="employee"&&!isStateAdmin&&<EmployeeEventNotifications user={current} data={data} events={companyEvents} onOpen={openEvent}/>}
+        {current.role==="employee"&&!isStateAdmin&&<EmployeeEventNotifications user={current} data={data} events={companyEvents} onOpen={id=>void leave(()=>openEvent(id))}/>}
         <div className="ep-account-menu" ref={accountMenuRef}>
           <button className="ep-account cc-account-label" type="button" aria-label="Open profile and settings" aria-expanded={accountMenuOpen} aria-haspopup="menu" onClick={()=>setAccountMenuOpen(open=>!open)}>
             <PersonAvatar person={current} size={27}/><span>{current.fullName}</span><ChevronRight size={15} className={accountMenuOpen?"ep-account-caret open":"ep-account-caret"}/>
           </button>
           {accountMenuOpen&&<div className="ep-account-dropdown" role="menu">
             <div className="ep-account-dropdown-head"><strong>{current.fullName}</strong><small>{current.email}</small></div>
-            <button type="button" role="menuitem" onClick={()=>goto("profile")}><UserRound size={17}/> Profile & settings</button>
+            <button type="button" role="menuitem" onClick={()=>void leave(()=>goto("profile"))}><UserRound size={17}/> Profile & settings</button>
             <MotionToggle role="menuitem"/>
-            <button type="button" role="menuitem" onClick={()=>{setAccountMenuOpen(false);logout();}}><LogOut size={17}/> Sign out</button>
+            <button type="button" role="menuitem" onClick={()=>{setAccountMenuOpen(false);void leave(()=>void logout());}}><LogOut size={17}/> Sign out</button>
           </div>}
         </div>
       </div>
@@ -591,6 +642,7 @@ function PortalApplication(){
                 {!remote&&<div className="ep-demobar"><strong>Preview mode.</strong> Fictional sample data stays in this browser. It is not shared between devices.</div>}
         {celebration>0&&<Confetti key={celebration}/>}
         {savingAction&&<div className="evs-saving-status" role="status">Saving changes…</div>}{notice&&<div className="ep-info ep-notice" role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={()=>setNotice("")}><X size={17}/></button></div>}
+        {unassignedAdmin&&<div className="ep-info" role="alert"><strong>Country access not assigned.</strong> A platform administrator must assign you to a country under Global hierarchy before you can manage events or employees.</div>}
         {resetResult&&<div className="ep-reset-result" role="status">
           <div><strong>Temporary password for {resetResult.email}</strong><p>Give it to them privately. It is shown only once; they&apos;ll choose a new password when they sign in.</p></div>
           <code>{resetResult.temporaryPassword}</code>
@@ -606,7 +658,7 @@ function PortalApplication(){
         {view==="home"&&current.role==="company_admin"&&!isCountryAdmin&&company&&<CompanyOverview data={data} current={current} company={company} now={now} onEvent={e=>openEvent(e.id)}/>}
         {view==="events"&&(current.role==="company_admin"||current.role==="platform_admin"||isStateAdmin)&&<>
           <WorkspaceHeading eyebrow={(company?.name||"COMPANY").toUpperCase()+" · EVENT MANAGEMENT"} title={current.role==="platform_admin"?"All partner events":isStateAdmin?"State events":"Manage events"} description={current.role==="platform_admin"?"Track events across partner organizations.":isStateAdmin?"Create and manage events for your assigned state. Other states are view-only.":"Plan, publish and manage events for your organization."}
-            action={current.role==="company_admin"||isStateAdmin?<Action onClick={()=>{setEditingEvent({...initialEvent(current.companyId!,current.id),stateId:assignedEventState||undefined,countryCode:remote?remoteCountryCode||undefined:previewActor(current,data).scope?.country_code||undefined,contactEmail:current.email});goto("eventForm");}}><Plus size={17}/> Create event</Action>:undefined}/>
+            action={current.role==="company_admin"&&!unassignedAdmin||isStateAdmin?<Action onClick={()=>{setEditingEvent({...initialEvent(current.companyId!,current.id),stateId:assignedEventState||undefined,countryCode:remote?remoteCountryCode||undefined:previewActor(current,data).scope?.country_code||undefined,contactEmail:current.email});goto("eventForm");}}><Plus size={17}/> Create event</Action>:undefined}/>
           <EventsWorkspace events={companyEvents.filter(e=>eventAccess(current,e,data))} data={data} now={now} root={current.role==="platform_admin"} canManage={canManageEvent} onOpen={e=>openEvent(e.id)} onEdit={e=>{if(canManageEvent(e)&&e.status!=="cancelled"){setEditingEvent(e);goto("eventForm");}}} onDuplicate={e=>{if(!canManageEvent(e))return;const fresh=initialEvent(e.companyId,current.id);setEditingEvent({...fresh,title:e.title+" (copy)",summary:e.summary,description:e.description,category:e.category,format:e.format,location:e.location,onlineLink:"",capacity:e.capacity,primarySdg:e.primarySdg,waitlistEnabled:e.waitlistEnabled,stateId:assignedEventState||e.stateId,countryCode:e.countryCode||remoteCountryCode||undefined,contactEmail:current.email});goto("eventForm");}} onRecurring={async(e,count,intervalDays,firstStart)=>{if(!canManageEvent(e))return false;if(!(await confirmAction({title:"Create recurring drafts?",message:"Create "+count+" scheduled draft copies. Each must be reviewed and published separately.",confirmLabel:"Create drafts"})).confirmed)return false;if(remote)return remoteAction("recurringDrafts",{eventId:e.id,count,intervalDays,firstStart},"Recurring drafts created.");try{const drafts=makeRecurringDrafts(e,{count,intervalDays,firstStart,createdBy:current.id,contactEmail:current.email,id:()=>makeId("event")});if(save({...data,events:[...data.events,...drafts]})){flash("Recurring drafts created.");return true;}}catch(e){flash(e instanceof Error?e.message:"Invalid schedule");}return false;}} onAttendance={isCountryAdmin||isStateAdmin?()=>goto("attendance"):undefined}/>
 
         </>}
@@ -623,12 +675,12 @@ function PortalApplication(){
               <div className="ep-banner ed-event-detail-preview"><EventCover event={selected} wide/></div>
               <aside className="ep-detail-right"><section className="ep-panel ep-detail-side ed-linktree-registration cc-priority-registration ep-compact-registration" aria-label="Event registration">
               <div className="ep-compact-registration-stats">
-                <strong>{remainingPlaces(selected,data)}</strong>
-                <span>spots left</span>
+                <strong>{["open","waitlist","full"].includes(registrationState(selected,data,now))?remainingPlaces(selected,data):activeRegistrations(selected.id,data).length}</strong>
+                <span>{["open","waitlist","full"].includes(registrationState(selected,data,now))?"spots left":"registered"}</span>
                 <small>of {selected.capacity}</small>
               </div>
               <div className="ep-compact-registration-action">
-                {current.role==="platform_admin"?<div className="ep-hint">Monitoring only</div>:data.registrations.some(r=>r.eventId===selected.id&&r.userId===current.id&&(r.status==="going"||r.status==="waitlisted"))?
+                {current.role==="platform_admin"||unassignedAdmin?<div className="ep-hint">Monitoring only</div>:selected.status==="cancelled"?<div className="ep-registration-closed" role="status"><strong>Cancelled</strong><span>You don&apos;t need to do anything.</span></div>:data.registrations.some(r=>r.eventId===selected.id&&r.userId===current.id&&(r.status==="going"||r.status==="waitlisted"))?
                   <><div className="ep-success">{waitlistPosition(selected.id,current.id,data)>0?"Waitlist #"+waitlistPosition(selected.id,current.id,data):"You're going"}</div><Action kind="secondary" onClick={()=>modifyRegistration(selected,true)} disabled={savingAction||!!canCancel(current,selected,data)}>Cancel RSVP</Action></>:
                   ["closed","started","cancelled","draft","full"].includes(registrationState(selected,data,now))?
                   <div className="ep-registration-closed" role="status"><strong>{registrationLabel(selected,data,now)}</strong><span>{canRegister(current,selected,data)||"Registration is not open."}</span></div>:
@@ -647,8 +699,8 @@ function PortalApplication(){
               <dl><div><dt>Starts</dt><dd>{dateText(selected.startsAt)}</dd></div><div><dt>Ends</dt><dd>{dateText(selected.endsAt)}</dd></div>
                 {selected.format!=="online"&&<div><dt>Location</dt><dd>{selected.location} <a href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(selected.location)} target="_blank" rel="noopener noreferrer">Open in Maps</a></dd></div>}
                 {selected.format!=="in_person"&&<div><dt>Online link</dt><dd>{activeRegistrations(selected.id,data).some(r=>r.userId===current.id)||canManageEvent(selected)?<a href={selected.onlineLink} target="_blank" rel="noopener noreferrer">Join online event</a>:"Available after RSVP"}</dd></div>}
-                <div><dt>Organiser</dt><dd>{(()=>{const host=data.users.find(u=>u.email===selected.contactEmail)||data.users.find(u=>u.id===selected.createdBy);return host?.fullName?<>{host.fullName} · </>:null;})()}<a href={"mailto:"+selected.contactEmail}>{selected.contactEmail}</a></dd></div>
-                <div><dt>Available places</dt><dd>{remainingPlaces(selected,data)} of {selected.capacity}</dd></div>
+                <div><dt>Organiser</dt><dd>{(()=>{const host=data.users.find(u=>u.email===selected.contactEmail);return host?.fullName?<>{host.fullName} · </>:null;})()}<a href={"mailto:"+selected.contactEmail}>{selected.contactEmail}</a></dd></div>
+                {["open","waitlist","full"].includes(registrationState(selected,data,now))&&<div><dt>Available places</dt><dd>{remainingPlaces(selected,data)} of {selected.capacity}</dd></div>}
                 {selected.deadline&&<div><dt>Registration closes</dt><dd>{dateText(selected.deadline)}</dd></div>}
               </dl>
               <section className="ep-event-about-community" aria-label="Event host and attendees">
@@ -668,13 +720,12 @@ function PortalApplication(){
         </>}
         {view==="event"&&selected&&eventAccess(current,selected,data)&&(selected.speakers||[]).length>0&&<div className="ed-detail-speakers cc-speakers-secondary"><SpeakerGallery speakers={selected.speakers||[]}/></div>}
         {view==="event"&&(!selected||!eventAccess(current,selected,data))&&<EmptyState title="Event not available" description="The event was not found or you do not have access."/>}
-        {view==="people"&&remote&&current.role==="company_admin"&&!isCountryAdmin&&<div className="ep-info" role="alert"><strong>Country access not assigned.</strong> The platform administrator must assign this company admin to a country under Global hierarchy before employees can be managed.</div>}
         {view==="people"&&current.role==="company_admin"&&!remote&&<>
           {(!isCountryAdmin||remote)&&<WorkspaceHeading eyebrow={company?.name.toUpperCase()||"COMPANY"} title="Your people" description="Manage employee accounts."/>}
           {remote&&remoteRole==="employee"&&<div className="ep-info" role="alert"><strong>Country access not assigned.</strong> A platform administrator must assign this company admin to a country under Global hierarchy before employee provisioning can be used.</div>}
           <div className="employee-list-actions ep-people-toolbar">
             <label>Status <select value={employeeFilter} onChange={e=>setEmployeeFilter(e.target.value)}><option>All</option><option value="active">Active</option><option value="suspended">Suspended</option></select></label>
-            <button type="button" className="ep-export-button" onClick={()=>exportCsv("company-employees.csv",["Employee ID","Name","Email","Department","Job title","Phone","Role","Status"],companyPeople.map(p=>[p.employeeNumber||"EMP-"+p.id.slice(0,8).toUpperCase(),p.fullName,p.email,p.department,p.jobTitle||"",p.phone||"",p.role,p.status]))}><Download size={15}/> Export employees CSV</button>
+            <button type="button" className="ep-export-button" onClick={()=>exportCsv("company-employees.csv",["Employee ID","Name","Email","Department","Job title","Phone","Role","Status"],companyPeople.map(p=>[employeeId(p),p.fullName,p.email,p.department,p.jobTitle||"",p.phone||"",p.role,p.status]))}><Download size={15}/> Export employees CSV</button>
           </div>
           {editingEmployeeId&&companyPeople.some(p=>p.id===editingEmployeeId&&p.role==="employee")&&<EmployeeEditor key={editingEmployeeId} person={companyPeople.find(p=>p.id===editingEmployeeId)!}
             onSave={values=>employeeAction("editEmployee",values)}
@@ -692,7 +743,7 @@ function PortalApplication(){
               action={<Action onClick={()=>goto("companyForm")}><Plus size={17}/> Add company</Action>}/>
             <CompanyDirectory companies={availableCompanies} data={data} query={directorySearch} onQuery={setDirectorySearch} onSelect={c=>openCompany(c.id)}/>
             <div className="ep-actions"><Action kind="secondary" onClick={()=>openCompany(null,"other")}><Users size={17}/> Platform &amp; unassigned accounts ({unassignedAccounts.length}){unassignedAccounts.some(p=>!p.verified)&&" · "+unassignedAccounts.filter(p=>!p.verified).length+" pending"}</Action></div>
-            {remote&&<CompanyApplicationsAdmin onApproved={()=>void remoteRequest("refresh",{}).then(result=>{if(result.data)setData(result.data);})}/>}
+            {remote&&<CompanyApplicationsAdmin onApproved={()=>{invalidateV3Workspace();void remoteRequest("refresh",{}).then(result=>{if(result.data)setData(result.data);});}}/>}
           </>:<>
             <button className="ep-back" onClick={()=>openCompany(null)}><ArrowLeft size={16}/> Back to companies</button>
             <WorkspaceHeading eyebrow="COMPANY MANAGEMENT" title={chosenCompany?.name||"Platform & unassigned accounts"} description={chosenCompany?chosenCompany.domains.join(", "):"Platform administrators and accounts without a company."}
@@ -706,7 +757,7 @@ function PortalApplication(){
               <div className="ep-actions"><Action kind={chosenCompany.status==="active"?"danger":"secondary"} onClick={()=>changeCompanyStatus(chosenCompany)}>{chosenCompany.status==="active"?"Suspend company":"Reactivate company"}</Action></div>
             </>:<>
           {remote&&chosenCompany?.status==="active"&&<><div className="ep-actions evs-add-people"><Action onClick={()=>setProvisionOpen("employee")}><UserPlus size={17}/> Add employee</Action><Action kind="secondary" onClick={()=>setProvisionOpen("country_admin")}><UserPlus size={17}/> Add manager</Action></div>{provisionOpen&&<AccountProvision kind={provisionOpen} companies={[chosenCompany]} onClose={()=>setProvisionOpen(null)} onCreate={async details=>{const result=await remoteRequest("provisionAccount",details) as {error?:string;data?:PortalData;email?:string;temporaryPassword?:string};if(result.data)setData(result.data);if(result.email&&result.temporaryPassword){invalidateV3Workspace();setResetResult({email:result.email,temporaryPassword:result.temporaryPassword});setProvisionOpen(null);window.scrollTo({top:0,behavior:"smooth"});}return result.error||(!result.temporaryPassword?"Account response incomplete. Check the company accounts before retrying.":null);}}/>}</>}
-          {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
+          {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);invalidateV3Workspace();setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}
           {approvalPerson&&<AccountApproval key={approvalPerson.id} person={approvalPerson} companyName={data.companies.find(c=>c.id===approvalPerson.companyId)?.name||"Company"} onClose={()=>setApprovalPerson(null)} onApprove={async details=>{const result=await remoteRequest("approveUser",{userId:approvalPerson.id,...details});if(result.error)return result.error;if(result.data)setData(result.data);else await remoteRefresh();invalidateV3Workspace();setApprovalPerson(null);setNotice("Account approved. They can now sign in.");return null;}}/>}
               <AccountDirectory now={now} onEdit={remote?p=>setRootEditId(p.id):undefined} people={chosenCompany?scopedCompanyAccounts:unassignedAccounts} companies={data.companies} search={directorySearch} onSearch={setDirectorySearch} onStatus={changeUserStatus} onApprove={remote?approveUser:undefined} onReject={remote?rejectUser:undefined} onResetPassword={remote?p=>void resetPassword(p):undefined}/>
             </>}
@@ -718,7 +769,7 @@ function PortalApplication(){
             <WorkspaceSection title="Invite a manager" description="Choose an active company and enter the recipient's email.">
               <form className="ep-panel ep-invite-form aw-form-panel" onSubmit={invite}>
                 <FormRow label="Partner company"><select required value={inviteCompany} onChange={e=>{setInviteCompany(e.target.value);const choices=inviteCountries.filter(c=>c.organization_id===e.target.value);setInviteCountry(choices.length===1?choices[0].code:"");}}><option value="">Select company</option>{data.companies.filter(c=>c.status==="active").map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></FormRow>
-                {remote&&<><FormRow label="Assigned country"><select required value={inviteCountry} onChange={e=>setInviteCountry(e.target.value)}><option value="">Select country</option>{inviteCountryOptions.map(c=><option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}</select></FormRow>{inviteCompany&&inviteCountryOptions.length===0&&<p className="ep-hint">Add a country for this company in Global hierarchy first.</p>}</>}
+                {remote&&<><FormRow label="Assigned country"><select required value={inviteCountry} onChange={e=>setInviteCountry(e.target.value)}><option value="">Select country</option>{inviteCountryOptions.map(c=><option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}</select></FormRow>{inviteLoadFailed&&<p className="ep-error" role="alert">Countries could not be loaded. <button type="button" className="ep-button plain" onClick={()=>{invalidateV3Workspace();setInviteRetry(v=>v+1);}}>Try again</button></p>}{!inviteLoadFailed&&inviteCompany&&inviteCountryOptions.length===0&&<p className="ep-hint">Add a country for this company in Global hierarchy first.</p>}</>}
                 <FormRow label="Manager name"><input required minLength={2} value={inviteName} onChange={e=>setInviteName(e.target.value)} placeholder="Manager full name"/></FormRow>
                 <FormRow label="Manager email"><input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="manager@company.example"/></FormRow>
                 {inviteError&&<div className="ep-error" role="alert">{inviteError}</div>}
@@ -733,7 +784,7 @@ function PortalApplication(){
         </>}
         {view==="profile"&&<>
           <div className="cc-page-heading"><div><div className="ed-eyebrow">YOUR ACCOUNT</div><h1>Profile & settings</h1><p>Account details, privacy and security in one place.</p></div>
-            <div className="cc-page-actions"><button type="button" className="ep-button secondary" onClick={()=>{setProfileMode(profileMode==="edit"?"view":"edit");setProfileError("");}}> {profileMode==="edit"?"Close editor":"Edit profile"}</button><button type="button" className="ep-button secondary" onClick={()=>{setProfileMode(profileMode==="security"?"view":"security");setProfileError("");}}>Security</button></div>
+            <div className="cc-page-actions"><button type="button" className="ep-button secondary" onClick={()=>{clearProfileDraft();setProfileMode(profileMode==="edit"?"view":"edit");}}> {profileMode==="edit"?"Close editor":"Edit profile"}</button><button type="button" className="ep-button secondary" onClick={()=>{clearProfileDraft();setProfileMode(profileMode==="security"?"view":"security");}}>Security</button></div>
           </div>
           <div className="aw-two-col aw-profile-layout cc-profile-layout">
             <div className="aw-profile-summary cc-profile-summary">

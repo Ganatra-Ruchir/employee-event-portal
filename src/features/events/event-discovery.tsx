@@ -26,7 +26,7 @@ function EventCoverImpl({event,wide=false}:{event:PortalEvent;wide?:boolean}) {
   const photos=wide?(event.speakers||[]).filter(person=>Boolean(person.photoDataUrl)&&!broken.includes(person.photoDataUrl!)):[];
   // Curated illustrative photos are shown only for fictional demo events, never for real events.
   // User-provided event banners always take priority. No database rows are altered.
-  const isDemoEvent=/\bdemo\b/i.test(event.title)||/^sample-evs-ui-20261216-event-/.test(event.id);
+  const isDemoEvent=/^(sample-evs-ui-20261216|elixir|micron|microsoft)-event-/.test(event.id);
   const demoPhoto=isDemoEvent
     ? /read|book|literacy|school|education|kit/i.test(event.title)
       ? "https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w="+(wide?1200:640)+"&q="+(wide?82:72)

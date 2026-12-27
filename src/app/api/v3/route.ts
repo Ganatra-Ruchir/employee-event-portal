@@ -40,9 +40,9 @@ export async function GET(req:NextRequest){
    db.query("SELECT * FROM v3_states WHERE ($1::text IS NULL OR organization_id=$1) AND ($2::text IS NULL OR country_code=$2) AND ($3::text IS NULL OR id=$3) ORDER BY name",args),
    db.query("SELECT * FROM v3_branches WHERE ($1::text IS NULL OR organization_id=$1) AND ($2::text IS NULL OR country_code=$2) AND ($3::text IS NULL OR state_id=$3) ORDER BY name",args),
    db.query("SELECT m.*,u.full_name,u.email,u.department,u.status,u.job_title,u.phone FROM v3_memberships m JOIN users u ON u.id=m.user_id AND u.organization_id=m.organization_id WHERE ($1::text IS NULL OR m.organization_id=$1) AND ($2::text IS NULL OR m.country_code=$2) AND ($3::text IS NULL OR m.state_id=$3) ORDER BY u.full_name",args),
-   root?Promise.resolve({rows:[]}):db.query("SELECT r.event_id,r.user_id,e.title,u.full_name,c.volunteer_minutes,c.contribution,COALESCE(a.status,'unmarked') AS attendance_status FROM registrations r JOIN events e ON e.id=r.event_id JOIN users u ON u.id=r.user_id JOIN v3_memberships m ON m.user_id=u.id AND m.organization_id=e.organization_id AND u.organization_id=m.organization_id LEFT JOIN v3_contributions c ON c.event_id=r.event_id AND c.user_id=r.user_id LEFT JOIN v3_attendance_marks a ON a.event_id=r.event_id AND a.user_id=r.user_id WHERE m.organization_id=$1 AND m.country_code=$2 AND ($3::text IS NULL OR m.state_id=$3) AND m.level='employee' AND r.status='going' AND e.status='published' AND e.ends_at<=now() AND (e.payload->>'countryCode' IS NULL OR e.payload->>'countryCode'=$2) AND ($3::text IS NULL OR e.payload->>'stateId'=$3) ORDER BY e.ends_at DESC LIMIT 2000",args),
+   root?Promise.resolve({rows:[]}):db.query("SELECT r.event_id,r.user_id,e.title,u.full_name,c.volunteer_minutes,c.contribution,COALESCE(a.status,'unmarked') AS attendance_status FROM registrations r JOIN events e ON e.id=r.event_id JOIN users u ON u.id=r.user_id JOIN v3_memberships m ON m.user_id=u.id AND m.organization_id=e.organization_id AND u.organization_id=m.organization_id LEFT JOIN v3_contributions c ON c.event_id=r.event_id AND c.user_id=r.user_id LEFT JOIN v3_attendance_marks a ON a.event_id=r.event_id AND a.user_id=r.user_id WHERE m.organization_id=$1 AND m.country_code=$2 AND ($3::text IS NULL OR m.state_id=$3) AND m.level='employee' AND r.status='going' AND e.status='published' AND e.ends_at<=now() AND (e.payload->>'countryCode' IS NULL OR e.payload->>'countryCode'=$2) AND ($3::text IS NULL OR e.payload->>'stateId'=$3) ORDER BY e.ends_at DESC",args),
    root?Promise.resolve({rows:[]}):db.query("SELECT x.event_id,x.user_id,x.status FROM v3_attendance_marks x JOIN events e ON e.id=x.event_id JOIN v3_memberships m ON m.user_id=x.user_id AND m.organization_id=e.organization_id WHERE m.organization_id=$1 AND m.country_code=$2 AND (e.payload->>'countryCode' IS NULL OR e.payload->>'countryCode'=$2) AND ($3::text IS NULL OR m.state_id=$3) AND ($3::text IS NULL OR e.payload->>'stateId'=$3)",args),
-   root?Promise.resolve({rows:[]}):db.query("SELECT w.event_id,w.employee_id,w.phone FROM v3_attendance_walkins w JOIN events e ON e.id=w.event_id WHERE e.organization_id=$1 AND ($2::text IS NULL OR (w.state_id=$2 AND e.payload->>'stateId'=$2)) AND (e.payload->>'countryCode' IS NULL OR e.payload->>'countryCode'=$3) ORDER BY w.added_at", [args[0],actor.level==="state_admin"?s?.state_id:null,args[1]]),
+   root?Promise.resolve({rows:[]}):db.query("SELECT w.event_id,w.employee_id,w.phone FROM v3_attendance_walkins w JOIN events e ON e.id=w.event_id WHERE e.organization_id=$1 AND ($2::text IS NULL OR (w.state_id=$2 AND e.payload->>'stateId'=$2)) AND (w.state_id IS NULL OR EXISTS(SELECT 1 FROM v3_states ws WHERE ws.id=w.state_id AND ws.country_code=$3)) AND (e.payload->>'countryCode' IS NULL OR e.payload->>'countryCode'=$3) ORDER BY w.added_at", [args[0],actor.level==="state_admin"?s?.state_id:null,args[1]]),
    root?Promise.resolve({rows:[]}):db.query("SELECT sub.event_id FROM v3_attendance_submissions sub JOIN events e ON e.id=sub.event_id WHERE e.organization_id=$1 AND (e.payload->>'countryCode' IS NULL OR e.payload->>'countryCode'=$2) AND EXISTS(SELECT 1 FROM v3_countries c WHERE c.organization_id=e.organization_id AND c.code=$2) AND ($3::text IS NULL OR e.payload->>'stateId'=$3)",args)
   ]);
   const impact=await db.query("SELECT e.id AS event_id, count(*)::int AS registered, count(*) FILTER (WHERE a.status='present')::int AS present, count(*) FILTER (WHERE a.status='absent')::int AS absent, count(*) FILTER (WHERE a.status IS NULL)::int AS unmarked, COALESCE(sum(c.volunteer_minutes) FILTER (WHERE a.status='present'),0)::int AS minutes FROM registrations r JOIN events e ON e.id=r.event_id JOIN v3_memberships m ON m.user_id=r.user_id AND m.organization_id=e.organization_id JOIN users u ON u.id=m.user_id AND u.organization_id=m.organization_id LEFT JOIN v3_attendance_marks a ON a.event_id=e.id AND a.user_id=r.user_id LEFT JOIN v3_contributions c ON c.event_id=e.id AND c.user_id=r.user_id WHERE r.status='going' AND e.status='published' AND e.ends_at<=now() AND m.level='employee' AND ($1::text IS NULL OR m.organization_id=$1) AND ($2::text IS NULL OR (m.country_code=$2 AND (e.payload->>'countryCode' IS NULL OR e.payload->>'countryCode'=$2))) AND ($3::text IS NULL OR (m.state_id=$3 AND e.payload->>'stateId'=$3)) GROUP BY e.id",args);
@@ -55,9 +55,11 @@ export async function POST(req:NextRequest){
   const c=await context(req);if(!c)return fail("V3 is not enabled or sign-in is required",404);
   const {user,actor,db}=c;
   if(actor.level==="employee")return fail("Not authorized",403);
-  if(Number(req.headers.get("content-length")||0)>120_000)return fail("Request too large",413);
+  // Only an attendance list for a large event may be big.
+  const size=Number(req.headers.get("content-length")||0);if(size>4_000_000)return fail("Request too large",413);
   const a=await req.json().catch(()=>null);if(!a||typeof a!=="object"||Array.isArray(a)||hasNullByte(a))return fail("Invalid request");
-  const action=txt(a.action,40),org=txt(a.organization_id),country=txt(a.country_code,20).toUpperCase(),branch=txt(a.branch_id)||null;
+  const action=txt(a.action,40);if(size>120_000&&action!=="attendanceSubmit")return fail("Request too large",413);
+  const org=txt(a.organization_id),country=txt(a.country_code,20).toUpperCase(),branch=txt(a.branch_id)||null;
   let state=txt(a.state_id)||null;
   const scope:V3Scope={organization_id:org,country_code:country,state_id:state,branch_id:branch};
   if(!org||!/^[A-Z]{2}$/.test(country)||!canManageScope(actor,scope))return fail("Invalid or unauthorized scope",403);
@@ -166,8 +168,8 @@ export async function POST(req:NextRequest){
     // The server chooses the employee's actual membership; callers cannot
     // elevate themselves by passing another organization's state or branch.
     const employeeId=txt(a.user_id,120);
-    const found=await client.query<V3Membership&{email:string;status:string}>(
-     "SELECT m.*,u.email,u.status FROM v3_memberships m JOIN users u ON u.id=m.user_id AND u.organization_id=m.organization_id WHERE m.user_id=$1 AND m.organization_id=$2 AND m.level=$3 FOR UPDATE OF m,u",
+    const found=await client.query<V3Membership&{email:string;status:string;phone:string|null}>(
+     "SELECT m.*,u.email,u.status,u.phone FROM v3_memberships m JOIN users u ON u.id=m.user_id AND u.organization_id=m.organization_id WHERE m.user_id=$1 AND m.organization_id=$2 AND m.level=$3 FOR UPDATE OF m,u",
      [employeeId,org,targetLevel]
     );
     const target=found.rows[0];
@@ -181,7 +183,7 @@ export async function POST(req:NextRequest){
     }else if(action==="employeeUpdate"||action==="stateAdminUpdate"){
      const fullName=normalizeLocationName(a.name),newEmail=normalizeWorkEmail(a.email),department=txt(a.department,100),jobTitle=txt(a.job_title,100),phone=txt(a.phone,25);
      if(fullName.length>100||[a.department,a.job_title].some(v=>typeof v==="string"&&v.trim().length>100)||typeof a.phone==="string"&&a.phone.trim().length>25)return fail("Profile fields exceed the allowed length");
-     if(!validDisplayName(fullName)||!validWorkEmail(newEmail)||phone&&!validPhone(phone))return fail("Enter a valid employee name, work email and phone");
+     if(!validDisplayName(fullName)||!validWorkEmail(newEmail)||phone&&phone!==target.phone&&!validPhone(phone))return fail("Enter a valid employee name, work email and phone");
      const domain=newEmail.split("@")[1];
      const valid=await client.query("SELECT 1 FROM organization_domains WHERE organization_id=$1 AND domain=$2",[org,domain]);
      if(!valid.rowCount)return fail("Use an approved company email domain",403);
@@ -211,24 +213,26 @@ export async function POST(req:NextRequest){
    }else if(action==="attendanceSubmit"&&(actor.level==="country_admin"||actor.level==="state_admin")){
     const eventId=txt(a.event_id,120);
     const rows=Array.isArray(a.rows)?a.rows:null;
-    if(!eventId||!rows||rows.length>2000)return fail("Invalid attendance roster");
-    const event=(await client.query("SELECT id,payload FROM events WHERE id=$1 AND organization_id=$2 AND status='published' AND starts_at<=now()",[eventId,org])).rows[0];
+    if(!eventId||!rows||rows.length>50_000)return fail("Invalid attendance roster");
+    const event=(await client.query("SELECT id,payload FROM events WHERE id=$1 AND organization_id=$2 AND status='published' AND starts_at<=now() FOR SHARE",[eventId,org])).rows[0];
     if(!event)return fail("Event is unavailable for attendance",404);
      if(event.payload?.countryCode&&event.payload.countryCode!==country)return fail("Event is outside your country",403);
      if(actor.level==="state_admin"&&event.payload?.stateId!==actor.scope?.state_id)return fail("Only events assigned to your state can be marked",403);
     const expected=await client.query<V3Membership>("SELECT m.* FROM registrations r JOIN users u ON u.id=r.user_id JOIN v3_memberships m ON m.user_id=u.id AND m.organization_id=u.organization_id WHERE r.event_id=$1 AND r.status='going' AND u.organization_id=$2 AND m.country_code=$3 AND ($4::text IS NULL OR m.state_id=$4) AND m.level='employee'",[eventId,org,country,actor.level==="state_admin"?actor.scope?.state_id:null]);
     const eligible=new Set(expected.rows.filter(m=>canManageScope(actor,m)).map(m=>m.user_id));
     if(rows.length!==eligible.size)return fail("Submit the complete registered employee roster",400);
-    const seen=new Set<string>();
+    const seen=new Set<string>(),present:string[]=[],absent:string[]=[];
     for(const item of rows){
      if(typeof item?.present!=="boolean")return fail("Every attendance row must contain a true or false present value");
      const id=txt(item?.user_id,120),status=item.present?"present":"absent";
      if(!eligible.has(id)||seen.has(id))return fail("Invalid or duplicate attendee",403);
      seen.add(id);
-     await client.query("INSERT INTO v3_attendance_marks(event_id,user_id,status,marked_by) VALUES($1,$2,$3,$4) ON CONFLICT(event_id,user_id) DO UPDATE SET status=excluded.status,marked_by=excluded.marked_by,marked_at=now()",[eventId,id,status,user.id]);
-     if(status==="present")await client.query("INSERT INTO v3_contributions(event_id,user_id,volunteer_minutes,contribution,verified_by) VALUES($1,$2,0,'', $3) ON CONFLICT(event_id,user_id) DO NOTHING",[eventId,id,user.id]);
-     else await client.query("DELETE FROM v3_contributions WHERE event_id=$1 AND user_id=$2",[eventId,id]);
+     (status==="present"?present:absent).push(id);
     }
+    // Whole lists at once, so a large event doesn't need thousands of round trips.
+    await client.query("INSERT INTO v3_attendance_marks(event_id,user_id,status,marked_by) SELECT $1,x.id,x.status,$4 FROM (SELECT unnest($2::text[]) AS id,'present' AS status UNION ALL SELECT unnest($3::text[]),'absent') x ON CONFLICT(event_id,user_id) DO UPDATE SET status=excluded.status,marked_by=excluded.marked_by,marked_at=now()",[eventId,present,absent,user.id]);
+    await client.query("INSERT INTO v3_contributions(event_id,user_id,volunteer_minutes,contribution,verified_by) SELECT $1,unnest($2::text[]),0,'',$3 ON CONFLICT(event_id,user_id) DO NOTHING",[eventId,present,user.id]);
+    await client.query("DELETE FROM v3_contributions WHERE event_id=$1 AND user_id=ANY($2::text[])",[eventId,absent]);
     await client.query("INSERT INTO v3_attendance_submissions(event_id,submitted_by) VALUES($1,$2) ON CONFLICT(event_id) DO UPDATE SET submitted_by=excluded.submitted_by,submitted_at=now()",[eventId,user.id]);
     subject=eventId;
    }else if(action==="attendanceExtra"&&(actor.level==="country_admin"||actor.level==="state_admin")){
@@ -260,7 +264,7 @@ export async function POST(req:NextRequest){
      const eventOwner=await client.query("SELECT payload FROM events WHERE id=$1",[eventId]);
      if(eventOwner.rows[0]?.payload?.countryCode&&eventOwner.rows[0].payload.countryCode!==country)return fail("Event is outside your country",403);
      if(actor.level==="state_admin"&&eventOwner.rows[0]?.payload?.stateId!==actor.scope?.state_id)return fail("Cannot verify another state's event",403);
-     const attendanceMark=await client.query("SELECT status FROM v3_attendance_marks WHERE event_id=$1 AND user_id=$2",[eventId,userId]);
+     const attendanceMark=await client.query("SELECT status FROM v3_attendance_marks WHERE event_id=$1 AND user_id=$2 FOR UPDATE",[eventId,userId]);
      if(attendanceMark.rows[0]?.status!=="present")return fail("Mark this employee present and submit attendance before verifying volunteer hours",409);
     subject=eventId+":"+userId;
     await client.query("INSERT INTO v3_contributions(event_id,user_id,volunteer_minutes,contribution,verified_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_id,user_id) DO UPDATE SET volunteer_minutes=excluded.volunteer_minutes,contribution=excluded.contribution,verified_by=excluded.verified_by,verified_at=now()",[eventId,userId,minutes,txt(a.contribution,1000),user.id]);

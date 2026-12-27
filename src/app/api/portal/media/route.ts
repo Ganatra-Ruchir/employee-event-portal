@@ -21,7 +21,9 @@ export async function GET(req:NextRequest){
     if(v3){
      if(!m||m.organization_id!==user.companyId||!e.country_code||m.country_code!==e.country_code)return notFound();
      if(m.level!=="country_admin"&&e.payload.stateId&&m.state_id!==e.payload.stateId)return notFound();
-     if(e.status!=="published"&&m.level!=="country_admin"&&!(m.level==="state_admin"&&m.state_id===e.payload.stateId))return notFound();
+     // People who signed up can still see a cancelled event, so they can see its pictures too.
+     const joined=e.status==="cancelled"&&Boolean((await db.query("SELECT 1 FROM registrations WHERE event_id=$1 AND user_id=$2 AND status IN ('going','waitlisted')",[owner.eventId,user.id])).rowCount);
+     if(e.status!=="published"&&!joined&&m.level!=="country_admin"&&!(m.level==="state_admin"&&m.state_id===e.payload.stateId))return notFound();
     }else if(user.role!=="company_admin"&&e.status!=="published")return notFound();
    }
   }else{

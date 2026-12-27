@@ -15,7 +15,7 @@ const RESULTS:Record<string,[boolean,string]>={
  identity_missing:[false,"Google did not confirm the account's email address. Please connect again."],
  connection_failed:[false,"The connection could not be saved. Please try again."]
 };
-export default function GmailConnection({onChange}:{onChange:()=>void}){
+export default function GmailConnection({onChange,version}:{onChange:()=>void;version:number}){
  const confirm=useConfirm();
  const [status,setStatus]=useState<Status|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(""),[note,setNote]=useState<[boolean,string]|null>(null);
  const load=useCallback(async()=>{
@@ -29,6 +29,8 @@ export default function GmailConnection({onChange}:{onChange:()=>void}){
   if(result){setNote(RESULTS[result]||RESULTS.connection_failed);document.cookie="google_mail_result=; path=/; max-age=0";}
   void load();
  },[load]);
+ // Sending or refreshing on the page around this panel changes these numbers too.
+ useEffect(()=>{if(version)void Promise.resolve().then(load);},[version,load]);
  async function act(name:"test"|"disconnect"){
   if(busy)return;
   if(name==="disconnect"&&!(await confirm({title:"Disconnect this Google account?",message:"No emails can be sent until an account is connected again. Waiting emails are kept.",confirmLabel:"Disconnect",danger:true})).confirmed)return;

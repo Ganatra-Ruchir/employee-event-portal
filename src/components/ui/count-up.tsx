@@ -6,6 +6,7 @@ export function CountUp({value}:{value:number}){
  const ref=useRef<HTMLSpanElement>(null);
  useEffect(()=>{
   const node=ref.current;
+  if(node)node.textContent=format(value);
   if(!node||!Number.isFinite(value)||value<=0||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
   let frame=0;const start=performance.now(),whole=Number.isInteger(value);
   const step=(t:number)=>{
@@ -14,7 +15,7 @@ export function CountUp({value}:{value:number}){
    if(p<1)frame=requestAnimationFrame(step);
   };
   frame=requestAnimationFrame(step);
-  return()=>{cancelAnimationFrame(frame);node.textContent=format(value);};
+  return()=>{cancelAnimationFrame(frame);};
  },[value]);
  return <span ref={ref}>{format(value)}</span>;
 }

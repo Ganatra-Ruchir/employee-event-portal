@@ -3,8 +3,10 @@ import {useSyncExternalStore} from "react";
 import {Pause,Play} from "lucide-react";
 const KEY="evs-motion",EVENT="evs-motion-change";
 const read=()=>{try{return localStorage.getItem(KEY)==="off";}catch{return false;}};
+/** Called on every page, so the choice holds even where the switch itself isn't shown. */
+export const applyMotionChoice=()=>{document.documentElement.dataset.motion=read()?"off":"on";};
 const subscribe=(changed:()=>void)=>{
- const update=()=>{document.documentElement.dataset.motion=read()?"off":"on";changed();};
+ const update=()=>{applyMotionChoice();changed();};
  update();window.addEventListener(EVENT,update);window.addEventListener("storage",update);
  return()=>{window.removeEventListener(EVENT,update);window.removeEventListener("storage",update);};
 };

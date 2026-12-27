@@ -154,6 +154,23 @@ try{
  await q("UPDATE events SET starts_at=now()-interval '1 minute' WHERE id=$1",[late.id]);await connect();await settled(late.id);
  assert.equal((await jobs(late.id)).find(x=>x.kind==="cancellation").status,"sent");pass("delayed cancellation still sends after event start");
 
+ // Audit fixes, December 2026
+ const over=await one();await settled(over.id);await q("UPDATE events SET starts_at=now()-interval '3 hours',ends_at=now()-interval '1 hour',payload=payload||jsonb_build_object('startsAt',to_char((now()-interval '3 hours') at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),'endsAt',to_char((now()-interval '1 hour') at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')) WHERE id=$1",[over.id]);
+ assert.equal((await call("country","/api/portal",{action:"cancelEvent",args:{eventId:over.id,reason:"x"}})).status,200);assert(!(await jobs(over.id)).some(x=>x.kind==="cancellation"));pass("cancelling a finished event emails nobody");
+ const no=await one();await settled(no.id);assert.equal((await call("","/api/speaker-response",{token:mails.at(-1).token,response:"declined"})).status,200);
+ assert.equal((await save("country",{...no,speakers:[]})).status,200);assert.equal((await inv(no.id)).response,"declined");assert(!(await jobs(no.id)).some(x=>x.kind==="revoked"));pass("removing a speaker who declined keeps the answer and sends nothing");
+ const moved=await one();await settled(moved.id);const later=Date.now()+12*864e5;assert.equal((await save("country",{...moved,startsAt:new Date(later).toISOString(),endsAt:new Date(later+36e5).toISOString()})).status,200);
+ assert.equal(new Date((await inv(moved.id)).expires_at).getTime(),later);pass("a postponed event keeps the speaker's link working");
+ const row=async(e)=>(await call("country","/api/speaker-tracking")).body.rows.find(r=>r.event_id===e);
+ const again=await one();await settled(again.id);const firstLink=mails.at(-1).token,againId=(await inv(again.id)).id;await q("UPDATE speaker_email_jobs SET created_at=created_at-interval '5 minutes' WHERE event_id=$1",[again.id]);
+ sendMode="400";await act("country",againId,"resend");sendMode="ok";assert.equal((await call("","/api/speaker-response",{token:firstLink})).status,200);pass("a resend Gmail refuses leaves the earlier link working");
+ const wait=await one();await settled(wait.id);const waitLink=mails.at(-1).token,waitId=(await inv(wait.id)).id;await q("INSERT INTO speaker_email_jobs(id,invitation_id,event_id,recipient_email,dedupe_key,kind,available_at) VALUES($1,$2,$3,$4,$1,'invitation',now()+interval '1 hour')",[randomUUID(),waitId,wait.id,only]);
+ assert.equal((await call("","/api/speaker-response",{token:waitLink,response:"discussion"})).status,200);await q("UPDATE speaker_email_jobs SET available_at=now() WHERE event_id=$1 AND status='queued'",[wait.id]);await cron();assert.equal((await row(wait.id)).email_status,"sent");pass("Tracking still says sent when a waiting resend is dropped");
+ const swap=await one();await settled(swap.id);const swapId=(await inv(swap.id)).id;await act("country",swapId,"revoke");await settled(swap.id,2);
+ assert.equal((await save("country",{...swap,speakers:[speaker("f1",{invitationEmail:"new.person@ci.example",sendInvitation:false})]})).status,200);const renewed=await row(swap.id);assert.equal(renewed.email,"new.person@ci.example");assert.equal(renewed.email_status,"not_sent");assert.equal(renewed.sent_at,null);
+ assert.equal((await save("country",{...swap,speakers:[speaker("f1",{invitationEmail:"right.person@ci.example",sendInvitation:false})]})).status,200);pass("a replaced address starts with a clean record and can be corrected");
+ const blank=await one();await settled(blank.id);assert.equal((await save("country",{...blank,speakers:[speaker("f1",{invitationEmail:""})]})).status,409);pass("clearing an emailed address says to revoke first");
+
  // Daily limit with several workers at once
  await q("UPDATE email_daily_usage SET used=97");const many=make(org,{speakers:Array.from({length:8},(_,i)=>speaker("q"+i,{invitationEmail:only}))});const n5=mails.length;delay=60;await save("country",many);await Promise.all([cron(),cron(),cron(),cron()]);
  await until("limit",async()=>await used()===100&&!(await jobs(many.id)).some(x=>x.status==="sending"));delay=0;assert.equal(mails.length,n5+3);assert.equal((await jobs(many.id)).filter(x=>x.status==="queued").length,5);

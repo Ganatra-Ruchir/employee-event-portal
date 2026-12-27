@@ -22,7 +22,7 @@ export default function TrackingPage({root}:{root:boolean}){
  const confirm=useConfirm();
  const [data,setData]=useState<{rows:Row[];totals:Totals;mail:MailState;truncated:boolean}|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
  const [filters,setFilters]=useState(none),[busy,setBusy]=useState(""),[note,setNote]=useState<[boolean,string]|null>(null),[history,setHistory]=useState<{row:Row;items:History[]|null;error:string}|null>(null);
- const dialog=useRef<HTMLDialogElement>(null);
+ const dialog=useRef<HTMLDialogElement>(null),[mailVersion,setMailVersion]=useState(0);
  const refresh=useCallback(async()=>{
   setLoading(true);setError("");
   try{const r=await fetch("/api/speaker-tracking",{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.error);setData(d);}
@@ -40,7 +40,7 @@ export default function TrackingPage({root}:{root:boolean}){
   setBusy(row.id);setNote(null);
   try{const r=await fetch("/api/speaker-tracking",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:row.id,action})}),d=await r.json();setNote([r.ok&&d.ok,row.speaker_name+": "+(r.ok?d.message:d.error||"That didn't work. Try again.")]);}
   catch{setNote([false,"The portal could not be reached. Refresh to see the current status before trying again."]);}
-  finally{setBusy("");await refresh();}
+  finally{setBusy("");setMailVersion(v=>v+1);await refresh();}
  }
  async function openHistory(row:Row){
   setHistory({row,items:null,error:""});
@@ -64,10 +64,10 @@ export default function TrackingPage({root}:{root:boolean}){
  const kpis:[string,number|undefined,typeof Mail][]=[["Total invitations",totals?.total,Users],["Emails sent",totals?.sent,Send],["Pending emails",totals?.pending,Clock3],["Failed emails",totals?.failed,AlertCircle],["Accepted",totals?.accepted,ThumbsUp],["Declined",totals?.declined,ThumbsDown],["Awaiting response",totals?.awaiting,Mail],["Discussion requests",totals?.discussion,MessageCircle]];
  const select=(label:string,key:keyof typeof none,items:[string,string][])=><label>{label}<select value={filters[key]} onChange={e=>set(key,e.target.value)}><option value="">All</option>{items.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>;
  return <div className="tr-page">
-  <div className="ep-page-head"><div><h1>Tracking</h1><p>Speaker invitations, emails and answers. All times are India time.</p></div><button className="ep-button secondary" disabled={loading} onClick={()=>void refresh()}><RefreshCw size={16}/> {loading?"Refreshing…":"Refresh status"}</button></div>
+  <div className="ep-page-head"><div><h1>Tracking</h1><p>Speaker invitations, emails and answers. All times are India time.</p></div><button className="ep-button secondary" disabled={loading} onClick={()=>{setMailVersion(v=>v+1);void refresh();}}><RefreshCw size={16}/> {loading?"Refreshing…":"Refresh status"}</button></div>
   {error&&<div className="ep-error" role="alert">{error}{data?". Showing the last loaded information.":""}</div>}
   <div className="tr-kpis">{kpis.map(([label,value,Icon])=><div className="cc-kpi" key={label}><Icon size={20}/><strong>{value??"–"}</strong><span>{label}</span></div>)}</div>
-  {root?<GmailConnection onChange={()=>void refresh()}/>:mail&&(!mail.enabled||!mail.connected||mail.needsReconnect)&&<p className="tr-note bad"><AlertCircle size={18}/>{!mail.enabled?"Email sending is switched off. Invitations are saved but not sent.":"The sending account is not connected. Ask your platform administrator to connect it on this page."}</p>}
+  {root?<GmailConnection version={mailVersion} onChange={()=>void refresh()}/>:mail&&(!mail.enabled||!mail.connected||mail.needsReconnect)&&<p className="tr-note bad"><AlertCircle size={18}/>{!mail.enabled?"Email sending is switched off. Invitations are saved but not sent.":"The sending account is not connected. Ask your platform administrator to connect it on this page."}</p>}
   {mail?.enabled&&mail.usedToday>=mail.limit&&<p className="tr-note bad"><AlertCircle size={18}/>Today&apos;s limit of {mail.limit} emails is used up. Waiting emails go out tomorrow.</p>}
   {note&&<p className={"tr-note "+(note[0]?"good":"bad")} role={note[0]?"status":"alert"}>{note[0]?<CheckCircle2 size={18}/>:<AlertCircle size={18}/>}{note[1]}</p>}
   <section className="ep-panel tr-list" aria-label="Speaker invitations" aria-busy={loading}>

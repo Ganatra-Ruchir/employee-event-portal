@@ -30,6 +30,7 @@ export async function renderCertificate(background:Background,field:NameField,em
  const config=validateNameField(field),name=employeeName.trim();
  if(!name||name.length>160||/[\r\n\u0000-\u001f]/.test(name))throw Error("Invalid employee name");
  const doc=await PDFDocument.create();
+ // pdf-lib misreads small images that share a larger memory block, so it gets its own copy.
  let width:number,height:number;
  if(background.mime==="application/pdf"){
   const source=await PDFDocument.load(background.bytes,{updateMetadata:false}),p=source.getPage(0);
@@ -37,7 +38,7 @@ export async function renderCertificate(background:Background,field:NameField,em
   const embedded=await doc.embedPage(p,{left:box.x,bottom:box.y,right:box.x+width,top:box.y+height});
   doc.addPage([width,height]).drawPage(embedded,{x:0,y:0,width,height});
  }else{
-  const image=await doc.embedJpg(background.bytes);
+  const image=await doc.embedJpg(Uint8Array.from(background.bytes));
   const scale=Math.min(1,842/Math.max(image.width,image.height));
   width=image.width*scale;height=image.height*scale;
   doc.addPage([width,height]).drawImage(image,{x:0,y:0,width,height});

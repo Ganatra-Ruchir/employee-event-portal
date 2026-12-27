@@ -6,7 +6,7 @@ import type {Person,PortalEvent,PortalData} from "@/lib/portal-model";
 type Props={user:Person;events:PortalEvent[];data:PortalData;onOpen:(id:string)=>void};
 const DAY=86_400_000,HOUR=3_600_000;
 /** Browser alerts fire once at each of these points before an event the employee joined. */
-const ALERT_POINTS=[{before:DAY,label:"tomorrow"},{before:HOUR,label:"within the hour"}];
+const ALERT_POINTS=[{before:DAY,label:""},{before:HOUR,label:"within the hour"}];
 function timeLabel(time:number){
  if(time<HOUR)return Math.max(1,Math.ceil(time/60_000))+" min";
  if(time<DAY)return Math.ceil(time/HOUR)+" h";
@@ -14,6 +14,7 @@ function timeLabel(time:number){
 }
 const readSet=(key:string)=>{try{return new Set<string>(JSON.parse(localStorage.getItem(key)||"[]"));}catch{return new Set<string>();}};
 const writeSet=(key:string,set:Set<string>)=>{try{localStorage.setItem(key,JSON.stringify([...set].slice(-200)));}catch{/* storage full or blocked: badge just won't persist */}};
+const indiaDay=(ms:number)=>Math.floor((ms+19_800_000)/DAY);
 /** A reminder's identity includes the start time, so a rescheduled event counts as new again. */
 const itemKey=(e:PortalEvent)=>e.id+"@"+e.startsAt;
 
@@ -78,7 +79,7 @@ export function EmployeeEventNotifications({user,events,data,onOpen}:Props){
      const key=itemKey(event)+":"+point.before;
      if(fired.has(key))continue;
      try{
-       const n=new Notification(event.title+" starts "+point.label,{body:"Starts in "+timeLabel(until)+(event.format==="online"?" · Online":event.location?" · "+event.location:""),tag:key});
+       const n=new Notification(event.title+" starts "+(point.label||(indiaDay(now+until)===indiaDay(now)?"today":"tomorrow")),{body:"Starts in "+timeLabel(until)+(event.format==="online"?" · Online":event.location?" · "+event.location:""),tag:key});
        n.onclick=()=>{window.focus();onOpen(event.id);n.close();};
        fired.add(key);changed=true;
      }catch{/* permission revoked: in-app reminders still work */}
