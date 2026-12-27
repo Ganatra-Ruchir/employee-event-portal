@@ -250,6 +250,16 @@ try{
  await q("UPDATE users SET status='suspended' WHERE id=$1",[ids.state]);assert.equal((await google()).problem,"no_account");await q("UPDATE users SET status='active' WHERE id=$1",[ids.state]);
  assert.equal((await call("","/api/portal",{action:"login",args:{email:emails.country,password:pw}})).status,200);
  pass("a different Google account or a suspended person is refused, passwords still work");
+ // Deleting a company
+ const boss=(action,args)=>call("root","/api/portal",{action,args}),named=(await q("SELECT name FROM organizations WHERE id=$1",[org]))[0].name,mailsBefore=(await q("SELECT count(*)::int n FROM speaker_email_jobs j JOIN events e ON e.id=j.event_id WHERE e.organization_id=$1",[other]))[0].n;
+ assert.equal((await boss("saveCompany",{company:{id:org,name:named,domains:["ci-kept.example"]}})).status,200,"a Gmail person must not block editing the company");
+ assert.equal((await call("country","/api/portal",{action:"deleteCompany",args:{companyId:org,name:named}})).status,403);assert.equal((await boss("deleteCompany",{companyId:org,name:named})).status,409);
+ assert.equal((await boss("companyStatus",{companyId:org,status:"suspended"})).status,200);assert.equal((await boss("deleteCompany",{companyId:org,name:named+"x"})).status,400);
+ const gone=await boss("deleteCompany",{companyId:org,name:named});assert.equal(gone.status,200,JSON.stringify(gone.body).slice(0,200));assert(!gone.body.data.companies.some(c=>c.id===org));
+ for(const t of ["users","events","v3_states","v3_countries","v3_memberships","organization_domains","google_mail_connection","invitations"])assert.equal((await q("SELECT count(*)::int n FROM "+t+" WHERE organization_id=$1",[org]))[0].n,0,t);
+ assert.equal((await q("SELECT 1 FROM organizations WHERE id=$1",[other])).length,1);assert.equal((await q("SELECT count(*)::int n FROM speaker_email_jobs j JOIN events e ON e.id=j.event_id WHERE e.organization_id=$1",[other]))[0].n,mailsBefore);assert.equal((await q("SELECT 1 FROM users WHERE id=$1",[ids.root])).length,1);
+ assert.equal((await q("SELECT 1 FROM audit_logs WHERE action='organization.deleted'")).length,1);assert.equal((await boss("deleteCompany",{companyId:org,name:named})).status,404);
+ pass("only the website admin can delete a suspended company, and other companies are untouched");
  console.log("ALL EMAIL CHECKS PASSED");
 }catch(e){console.error("FAILED",e.stack?.split("\n").slice(0,6).join("\n"));process.exitCode=1;}
 finally{google.close();google.closeAllConnections();await db.end();}

@@ -47,6 +47,7 @@ const AccountProvision=dynamic(()=>import("@/features/accounts/account-provision
 const AccountApproval=dynamic(()=>import("@/features/accounts/account-approval"),{loading:FormSkeleton});
 const AccountDirectory=dynamic(()=>import("@/features/accounts/admin-directory").then(m=>m.AccountDirectory),{loading:TableSkeleton});
 const InvitationDirectory=dynamic(()=>import("@/features/accounts/admin-directory").then(m=>m.InvitationDirectory),{loading:TableSkeleton});
+const DeleteCompany=dynamic(()=>import("@/features/organizations/delete-company"));
 const AccessRequests=dynamic(()=>import("@/features/accounts/access-requests"),{loading:TableSkeleton});
 const CompanyApplicationsAdmin=dynamic(()=>import("@/features/organizations/company-applications-admin"),{loading:TableSkeleton});
 const EmployeeEditor=dynamic(()=>import("@/features/accounts/employee-editor").then(m=>m.EmployeeEditor),{loading:FormSkeleton});
@@ -96,6 +97,8 @@ function PortalApplication(){
   const [,setSignedOut]=useState(false);
   const [authMessage,setAuthMessage]=useState("");
   const [showAuth,setShowAuth]=useState(false);
+  // On narrow screens the menu scrolls sideways, so keep the current page's button in sight.
+  useEffect(()=>{const active=document.querySelector<HTMLElement>(".ep-nav-link.active"),bar=active?.closest<HTMLElement>(".ep-top-navigation");if(active&&bar&&bar.scrollWidth>bar.clientWidth)bar.scrollLeft+=active.getBoundingClientRect().left-bar.getBoundingClientRect().left-(bar.clientWidth-active.offsetWidth)/2;},[view,ready]);
   useEffect(()=>{void Promise.resolve().then(()=>{if(needsPortalLogin(window.location.pathname,window.location.search))setShowAuth(true);});},[]);
   const [showAttendees,setShowAttendees]=useState(false);
   const [accountMenuOpen,setAccountMenuOpen]=useState(false);
@@ -769,6 +772,7 @@ function PortalApplication(){
             {chosenCompany&&companySection==="details"?<>
               <CompanyEditor key={chosenCompany.id} embedded company={chosenCompany} data={data} onSave={saveCompany} onBack={()=>openCompany(chosenCompany.id)}/>
               <div className="ep-actions"><Action kind={chosenCompany.status==="active"?"danger":"secondary"} onClick={()=>changeCompanyStatus(chosenCompany)}>{chosenCompany.status==="active"?"Suspend company":"Reactivate company"}</Action></div>
+              {remote&&<DeleteCompany key={chosenCompany.id+"-delete"} company={chosenCompany} accounts={scopedCompanyAccounts.length} events={data.events.filter(e=>e.companyId===chosenCompany.id).length} onDelete={async name=>{const result=await remoteRequest("deleteCompany",{companyId:chosenCompany.id,name});if(result.error)return result.error;invalidateV3Workspace();openCompany(null);if(result.data)setData(result.data);setNotice(name+" was deleted.");return null;}}/>}
             </>:<>
           {remote&&chosenCompany?.status==="active"&&<><div className="ep-actions evs-add-people"><Action onClick={()=>setProvisionOpen("employee")}><UserPlus size={17}/> Add employee</Action><Action kind="secondary" onClick={()=>setProvisionOpen("country_admin")}><UserPlus size={17}/> Add manager</Action></div>{provisionOpen&&<AccountProvision kind={provisionOpen} companies={[chosenCompany]} onClose={()=>setProvisionOpen(null)} onCreate={provisionAccount}/>}</>}
           {remote&&rootEditId&&data.users.some(p=>p.id===rootEditId&&p.role!=="platform_admin")&&<EmployeeEditor key={rootEditId} person={data.users.find(p=>p.id===rootEditId)!} onSave={async details=>{const result=await remoteRequest("rootAccountUpdate",details);if(result.error)return result.error;if(result.data)setData(result.data);invalidateV3Workspace();setNotice("Account details updated.");return null;}} onClose={()=>setRootEditId(null)}/>}

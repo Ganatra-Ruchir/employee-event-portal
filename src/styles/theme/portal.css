@@ -391,3 +391,39 @@
 .ard-root[data-role="country_admin"] .ard-country-legend span:nth-child(2) i{background:#7a1230}
 .ard-root[data-role="country_admin"] .ard-country-chart>small{font-size:11px;line-height:1.3}
 @media(max-width:760px){:root:root:root:root:root:root .ard-root[data-role="country_admin"] .cc-kpi .ard-active-note{grid-column:1}}
+
+/* ---- Layout repairs: nothing may cover or touch its neighbour ---- */
+:root:root:root:root:root .ep-shell.ep-shell{
+ /* An older rule fixes the header at 64px, so a menu on a second line used to cover the page title. */
+ & .ep-topbar{height:auto!important}
+ & .ep-top-navigation{scrollbar-width:none!important;&::-webkit-scrollbar{display:none}}
+ & .ep-main>.ep-actions{margin:16px 0!important}
+ & .ep-main>.ep-panel+.ep-panel{margin-top:16px!important}
+ & .ep-table-scroll td .ep-button{display:inline-flex;align-items:center;gap:7px;padding:8px 14px!important;text-decoration:none!important;white-space:nowrap}
+ & .evd-days button{width:min(34px,100%)!important;height:auto!important;aspect-ratio:1}
+ & .evs-delete-company{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:16px!important;& h3{margin:0!important}& p{margin:4px 0 0!important}}
+}
+:root:root:root:root:root .ep-button.danger:disabled{opacity:.5;cursor:not-allowed}
+@media(min-width:641px) and (max-width:1270px){:root:root:root:root:root .ep-shell.ep-shell{
+ & .ep-topbar{row-gap:4px!important;padding-bottom:4px!important}
+ & .ep-top-navigation{border-top:1px solid var(--line)!important;padding:6px 0!important}
+}}
+@media(min-width:641px) and (max-width:900px){:root:root:root:root:root .ep-shell.ep-shell .ep-nav-link{padding:8px 10px!important;font-size:13.5px!important;gap:6px!important}}
+@media(max-width:640px){:root:root:root:root:root .ep-shell.ep-shell{
+ & .ep-top-navigation{justify-content:flex-start!important}
+ & .ep-top-navigation .cc-nav-entry{flex:1 0 auto!important;min-width:66px!important}
+ & .ep-nav-link{padding:7px 8px!important}
+}}
+:root:root:root:root:root .ep-shell.ep-shell{
+ /* Number cards: even rows, so no card is left alone. */
+ & .ep-main .cc-kpi-grid:not(.ard-kpis){grid-template-columns:repeat(4,minmax(0,1fr))!important}
+ & .ep-main .ard-root[data-role="root"] .ard-kpis{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+ & .evs-speaker-preview{background:#fffaf0!important;border:1px solid var(--line-strong)!important;box-shadow:0 4px 14px #2e101633!important;& :is(strong,small,span){color:#541b30!important;background:none!important}& .evs-speaker-preview-avatar{background:#efe2c2!important}}
+ & label:has(>input[type=search]:only-of-type):not(.tr-search,:has(>svg)){display:grid;gap:5px}
+}
+@media(min-width:1271px) and (max-width:1420px){:root:root:root:root:root .ep-shell.ep-shell{& .ep-topbar{gap:10px!important}& .ep-top-left{flex:0 0 auto!important}& .ep-brand{font-size:15px!important;white-space:nowrap!important}& .ep-top-navigation{gap:0!important}& .ep-nav-link{padding:9px 9px!important;font-size:13.5px!important;gap:6px!important}}}
+@media(min-width:641px) and (max-width:1420px){:root:root:root:root:root .ep-shell.ep-shell .tr-table .tr-row-actions{flex-wrap:wrap}}
+@media(min-width:641px) and (max-width:900px){:root:root:root:root:root .ep-shell.ep-shell{& .ep-top-navigation{gap:0!important}& .ep-nav-link{padding:8px 7px!important;font-size:13px!important;gap:5px!important}& .ep-nav-link svg{width:15px;height:15px}}}
+@media(max-width:1100px){:root:root:root:root:root .ep-shell.ep-shell .ep-main{& .cc-kpi-grid:not(.ard-kpis){grid-template-columns:repeat(2,minmax(0,1fr))!important}& .ard-root[data-role="root"] .ard-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}}}
+@media(max-width:640px){:root:root:root:root:root .ep-shell.ep-shell{& .ep-main .ard-root[data-role="root"] .ard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}& .ep-page-head{align-items:flex-start!important;text-align:left!important;&>div:first-child{width:100%}}}}
+@media(max-width:640px){:root:root:root:root:root .ep-shell.ep-shell .aw-heading{align-items:flex-start!important;text-align:left!important;&>*{align-self:flex-start;margin-left:0!important}}}
