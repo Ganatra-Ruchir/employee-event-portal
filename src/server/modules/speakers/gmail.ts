@@ -1,5 +1,7 @@
 import "server-only";
 import {googleUrl} from "@/server/modules/speakers/config";
+import {buildMime} from "@/server/modules/speakers/mime";
+import type {OutgoingEmail} from "@/server/modules/speakers/mime";
 /**
  * What a failed request means for the email:
  * auth = the account must be reconnected; temporary = Gmail refused it for now, safe to retry;
@@ -20,24 +22,10 @@ export async function gmailAccessToken(refreshToken:string){
  if(r.status===429||r.status>=500)throw new GmailError("temporary","Google is temporarily unavailable ("+r.status+")");
  throw new GmailError("auth",data?.error==="invalid_grant"?"Google access expired or was removed":data?.error==="invalid_client"?"Google rejected the portal's client ID or secret":"Google rejected the connection ("+r.status+")");
 }
-const wrap=(s:string)=>Buffer.from(s,"utf8").toString("base64").replace(/.{76}/g,"$&\r\n");
-const word=(s:string)=>"=?UTF-8?B?"+Buffer.from(s.replace(/[\r\n]+/g," "),"utf8").toString("base64")+"?=";
-/** Long headers must be split into encoded words of at most 75 characters. */
-const header=(s:string)=>{const out:string[]=[];let part="";for(const c of s.replace(/[\r\n]+/g," ")){if(Buffer.byteLength(part+c)>42){out.push(word(part));part="";}part+=c;}out.push(word(part));return out.join("\r\n ");};
-const address=(s:string)=>{if(!/^[^\s@<>",;:]+@[^\s@<>",;:]+\.[^\s@<>",;:]+$/.test(s))throw new GmailError("permanent","The email address is not valid");return s;};
-export type OutgoingEmail={to:string;fromName:string;fromEmail?:string|null;replyTo?:string;subject:string;text:string;html:string;messageId:string};
-export function buildMime(m:OutgoingEmail){
- const boundary="evs-"+m.messageId;
- return [
-  ...(m.fromEmail?["From: "+header(m.fromName)+" <"+address(m.fromEmail)+">"]:[]),
-  "To: "+address(m.to),...(m.replyTo?["Reply-To: "+address(m.replyTo)]:[]),"Subject: "+header(m.subject),
-  "Message-ID: <"+m.messageId+"@employee-event-portal>","MIME-Version: 1.0",'Content-Type: multipart/alternative; boundary="'+boundary+'"',"",
-  "--"+boundary,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",wrap(m.text),
-  "--"+boundary,"Content-Type: text/html; charset=UTF-8","Content-Transfer-Encoding: base64","",wrap(m.html),"--"+boundary+"--",""
- ].join("\r\n");
-}
 export async function sendGmail(accessToken:string,message:OutgoingEmail){
- const raw=Buffer.from(buildMime(message)).toString("base64url");
+ let raw:string;
+ try{raw=Buffer.from(buildMime(message)).toString("base64url");}
+ catch(e){throw new GmailError("permanent",e instanceof Error?e.message:"The email could not be prepared");}
  let r:Response;
  try{r=await fetch(googleUrl("send"),{method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({raw}),signal:AbortSignal.timeout(20000)});}
  catch{throw new GmailError("uncertain","No reply from Gmail");}

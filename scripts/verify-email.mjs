@@ -9,7 +9,8 @@ if(process.env.CI!=="true"||!["127.0.0.1","localhost"].includes(target.hostname)
 const base=process.env.CI_BASE_URL||"http://127.0.0.1:3000",fake=new URL(process.env.CI_FAKE_GOOGLE_URL),only=process.env.EMAIL_TEST_RECIPIENT;
 const db=new pg.Client({connectionString:address,ssl:false}),q=async(s,a)=>(await db.query(s,a)).rows;
 let sendMode="ok",tokenMode="ok",delay=0;const mails=[];
-const decode=raw=>{const mime=Buffer.from(raw,"base64url").toString(),parts=mime.split(/--evs-[\w-]+/).map(p=>{const i=p.indexOf("base64\r\n\r\n");return i<0?"":Buffer.from(p.slice(i+10),"base64").toString();});
+const qp=s=>Buffer.from(s.replace(/=\r\n/g,"").replace(/=([0-9A-F]{2})/g,(_,h)=>String.fromCharCode(parseInt(h,16))),"latin1").toString("utf8");
+const decode=raw=>{const mime=Buffer.from(raw,"base64url").toString(),parts=mime.split(/--evs-[\w-]+/).map(p=>{const i=p.indexOf("quoted-printable\r\n\r\n");return i<0?"":qp(p.slice(i+20));});
  return {mime,to:/^To: (.*)$/m.exec(mime)[1].trim(),text:parts[1],html:parts[2],token:/token=([\w-]{43})/.exec(parts[1])?.[1]};};
 const google=http.createServer((req,res)=>{const chunks=[];req.on("data",c=>chunks.push(c)).on("end",async()=>{
  const body=Buffer.concat(chunks).toString(),json=(s,b)=>{res.writeHead(s,{"Content-Type":"application/json"});res.end(JSON.stringify(b));};
@@ -73,7 +74,9 @@ try{
  pass("draft keeps the address, only its managers can read it");
  const before=mails.length;delay=1500;event.status="published";event.speakers=[speaker("sp1")];const t=Date.now();assert.equal((await save("country",event)).status,200);const took=Date.now()-t;delay=0;assert(took<1400,"publishing waited for Gmail: "+took+"ms");
  let j=await settled(event.id);assert.deepEqual(j.map(x=>x.status),["sent"]);assert.equal(mails.length,before+1);
- const mail=mails.at(-1);for(const x of ["Asha Rao","Hall 1","Practical AI","organiser@ci.example","India time","choice=accepted","choice=declined","choice=discussion"])assert(mail.html.includes(x)&&mail.text.includes(x),x);
+ const mail=mails.at(-1);for(const x of ["Asha Rao","Hall 1","Practical AI","organiser@ci.example","India time",mail.token])assert(mail.html.includes(x)&&mail.text.includes(x),x);
+ for(const x of ["accepted","declined","discussion"])assert(mail.html.includes("choice="+x),x);
+ assert(/^From: "CI Org \w+ via Employee Volunteer System" <sender@example.org>/m.test(mail.mime));assert(/^Subject: Asha Rao, invitation to speak at CI <Launch> & talk\r$/m.test(mail.mime));assert(!/^Message-ID:/mi.test(mail.mime)&&!/base64/i.test(mail.mime));
  assert(mail.html.includes("CI &lt;Launch&gt; &amp; talk"));assert(/^Reply-To: organiser@ci.example/m.test(mail.mime));
  await save("country",event);await Promise.all([save("country",event),save("country",event),cron(),cron()]);assert.equal((await jobs(event.id)).length,1);assert.equal(mails.length,before+1);
  pass("publish queues one email in "+took+"ms, repeated saves send no duplicates");

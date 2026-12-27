@@ -5,8 +5,8 @@ import type {PoolClient} from "pg";
 import type {PortalEvent} from "@/lib/portal-model";
 import {dailyLimit,recipientAllowed,sendingEnabled,siteUrl,testAddress,testRecipient,allRecipientsAllowed} from "@/server/modules/speakers/config";
 import {GmailError,gmailAccessToken,sendGmail} from "@/server/modules/speakers/gmail";
-import type {OutgoingEmail} from "@/server/modules/speakers/gmail";
-import {composeEmail} from "@/server/modules/speakers/email-content";
+import type {OutgoingEmail} from "@/server/modules/speakers/mime";
+import {composeEmail,senderName} from "@/server/modules/speakers/email-content";
 import type {EmailKind} from "@/server/modules/speakers/email-content";
 import {createInvitationToken} from "@/server/modules/speakers/invitation-token";
 import {decryptToken} from "@/server/modules/speakers/token-encryption";
@@ -85,7 +85,7 @@ async function claim(jobId:string|null,fromEmail:string|null,excluded:string[],t
   const organization=found?.organization||"Employee Volunteer System";
   const content=composeEmail({kind:job.kind,name:inv?.speaker_name||person?.full_name||"there",organization,site:siteUrl(),event,topic:inv?.talk_title,speaker:Boolean(inv),link});
   await client.query("COMMIT");
-  return {job:{...job,lease,link:issued,attempts:job.attempts+1},message:{to,fromEmail,fromName:organization,replyTo:event?.contactEmail||undefined,messageId:randomUUID(),...content}};
+  return {job:{...job,lease,link:issued,attempts:job.attempts+1},message:{to,fromEmail,fromName:senderName(found?.organization),replyTo:event?.contactEmail||undefined,boundaryId:randomUUID(),...content}};
  }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
 }
 /** `usedToken` is the connection this worker started with: a problem with it says nothing about a newer one. */
