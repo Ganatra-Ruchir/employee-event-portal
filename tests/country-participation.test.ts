@@ -14,6 +14,6 @@ const result=metric(states,employees,events,attendance,now);
 assert.equal(result.states,3);assert.equal(result.employees,4);assert.equal(result.activeEmployees,2);assert.equal(result.totalEvents,12);
 assert.deepEqual(result.rows.map(r=>[r.id,r.events,r.attendees,r.hours]),[['gj',5,2,3.5],['mh',6,1,1],['rj',1,0,0]]);
 const shared=metric(states,employees,[event('shared',undefined)], [mark('b','shared','present',30)],now);
-assert.equal(shared.totalEvents,1);assert.equal(shared.activeEmployees,1);assert.equal(shared.rows.find(r=>r.id==='__countrywide__').events,1);assert.equal(shared.rows.find(r=>r.id==='mh').hours,.5);
+assert.equal(shared.totalEvents,1);assert.equal(shared.activeEmployees,1);assert.equal(shared.rows.find(r=>r.id==='__countrywide__')?.events,1);assert.equal(shared.rows.find(r=>r.id==='mh')?.hours,.5);
 const noEvents=metric(states,employees,[],[],now);assert.equal(noEvents.activeEmployees,0);
 });
